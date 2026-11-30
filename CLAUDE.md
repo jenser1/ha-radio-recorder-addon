@@ -13,7 +13,7 @@ Home-Assistant-Add-on, das Internetradio zeitgesteuert mit FFmpeg
 aufzeichnet. Oberfläche über Ingress, Flask, SQLite.
 
 * Repository: https://github.com/jenser1/ha-radio-recorder-addon
-* Aktuelle Fassung: **0.9.0**, Schema-Stand der Datenbank: **7**
+* Aktuelle Fassung: **0.10.0**, Schema-Stand der Datenbank: **7**
 
 ## Aufbau
 
@@ -34,7 +34,9 @@ radio_recorder/              das Add-on
     metadata.py  ICY-Titel auswerten
     titelfilter.py  Lied, Senderkennung, Sendung, Werbung unterscheiden
     directory.py radio-browser.info
-    library.py   Zielordner nach Aufnahmen durchsuchen
+    library.py   Zielordner nach Aufnahmen durchsuchen; hier steht auch
+                 aufnahme_pfad — die einzige Fassung der Zielordner-Regel
+    aufraeumen.py  Loeschen von Hand: Auswahl, Gruppen, Reste
     cloud.py     Kopie in die Cloud per rclone, Warteschlange im Hintergrund;
                  der Recorder laedt es erst in _finalize (sonst Kreisimport)
     web.py       Flask, alle Routen
@@ -48,7 +50,7 @@ legacy/                      alte Fassung, nicht mehr aktiv
 python tests/test_phase0.py && python tests/test_phase1.py && python tests/test_phase2.py && python tests/test_phase3.py
 ```
 
-389 Prüfungen (83 + 105 + 100 + 101). **Immer alle vier laufen lassen**,
+424 Prüfungen (83 + 105 + 135 + 101). **Immer alle vier laufen lassen**,
 auch bei kleinen Änderungen — der Recorder hängt an allem.
 
 ffmpeg, ffprobe und rclone werden durch `tests/fake_ffmpeg.py`,
@@ -143,7 +145,7 @@ Veröffentlichung. Tags werden zusätzlich gesetzt, rein für Menschen.
 |---|---|---|
 | 0 | Fundament: Zeitzone, SQLite, neustartsichere Aufnahmen, Platzprüfung | fertig, im Betrieb bestätigt |
 | 1 | Sender, Codec-Erkennung, Endzeit, Vor-/Nachlauf, Bibliothek | fertig, im Betrieb bestätigt |
-| 2 | Speicherziele | NAS läuft über HA-Netzwerkspeicher; Cloud-Kopie fertig (0.9.0), Upload zu OneDrive im Betrieb bestätigt; Aufräumregeln offen |
+| 2 | Speicherziele | NAS läuft über HA-Netzwerkspeicher; Cloud-Kopie fertig (0.9.0), Upload zu OneDrive im Betrieb bestätigt; Aufräumen von Hand fertig (0.10.0), erste Tests im Betrieb gut, automatische Regeln bewusst nicht |
 | 3 | Aufnahmen in Einzeltitel zerlegen | Stufen 1–2 im Betrieb bestätigt, Stufe 3 fertig (0.8.0), Stufe 4 offen, siehe unten |
 | 4 | MQTT-Anbindung an Home Assistant | offen |
 | 5 | Podcasts, Statistik, Programmführer | offen |
@@ -191,8 +193,8 @@ Titelbilder über das Cover Art Archive.
 ## Cloud-Kopie
 
 Phase 2, seit 0.9.0. Der Zielordner bleibt das eigentliche Ziel, die Cloud
-bekommt nur eine **Kopie** — gelöscht wird nach dem Upload nichts. Das
-gehört zu den Aufräumregeln, die noch offen sind.
+bekommt nur eine **Kopie** — gelöscht wird nach dem Upload nichts, und auch
+beim Aufräumen bleibt die Cloud unberührt.
 
 * Zustand steht in `recordings.cloud_state` (queued, uploading, done,
   failed). Die Datenbank ist maßgeblich; das Wecksignal des Threads ist nur
@@ -214,6 +216,45 @@ gehört zu den Aufräumregeln, die noch offen sind.
   (11.11.2026, 435 MB).
 * Automatisch nur bei Zustand `completed`; von Hand gestoppte Aufnahmen
   nur über den Knopf.
+
+## Aufräumen
+
+Phase 2, seit 0.10.0, in `aufraeumen.py`. **Entschieden: es löscht nichts
+von selbst.** Keine Regel nach Alter, Anzahl oder freiem Platz — wer welche
+Aufnahme behält, entscheidet der Mensch. Deshalb braucht es auch kein
+„Behalten"-Schloss und keine Schema-Änderung; Stand 7 bleibt.
+
+Was es stattdessen gibt: Kästchen je Zeile mit einem Löschknopf für die
+ganze Auswahl, Filter (Sender, Zeitplan, Monat, Cloud, fehlende Datei),
+Sortierung, Gruppen mit Summen und Ankreuzhilfen. Die Hilfen setzen nur
+Häkchen.
+
+Erste Tests auf dem laufenden System waren gut (27.11.2026). Noch nicht
+gegengeprüft: das Löschen der Reste im Arbeitsordner auf einem echten
+Fehlschlag und das Verhalten, während eine Aufnahme läuft.
+
+Dabei zu beachten:
+
+* **Der Arbeitsordner einer laufenden Aufnahme ist tabu.** `reste()` sammelt
+  die Pfade laufender Aufnahmen vorher ein — aus der Spalte `work_dir` *und*
+  aus `WORK_DIR / id`, weil die Option zwischen zwei Starts gewechselt haben
+  kann.
+* **Aus dem Formular kommt nie ein Pfad**, nur die Art des Rests.
+  `reste_entfernen` sucht selbst noch einmal; sonst ließe sich dem Add-on
+  ein beliebiger Ordner unterschieben.
+* **Jedes übergangene Stück wird gemeldet.** Wer 20 ankreuzt und 18 löschen
+  kann, darf nicht glauben, alle 20 seien weg.
+* **Keine Größenrechnung im JavaScript.** Der Zähler nennt nur die Anzahl.
+  Summen je Gruppe und die freigewordene Menge kommen vom Server über
+  `recorder.format_size` — eine zweite Fassung hat hier schon einmal
+  falsche Werte angezeigt.
+* **Die Zielordner-Regel steht einmal**, in `library.aufnahme_pfad`.
+  Anzeige, Auslieferung und Löschen müssen dieselbe Antwort bekommen.
+* **Verschachtelte Formulare gibt es in HTML nicht.** In den Zeilen stehen
+  schon welche (Download, Cloud, Einzellöschung), deshalb hängen die
+  Kästchen über `form="aufraeumen"` am Formular weiter oben.
+
+Offen bleibt bewusst: die Cloud wird nie geleert, auch nicht auf Knopfdruck.
 
 ## Konventionen
 

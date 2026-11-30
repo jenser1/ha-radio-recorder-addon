@@ -1,15 +1,24 @@
 """Weboberflaeche des Add-ons (laeuft hinter dem Home-Assistant-Ingress)."""
 
 import os
-from pathlib import Path
+from urllib.parse import urlencode
 
 from flask import (Flask, abort, flash, jsonify, redirect, render_template,
                    request, send_file)
 
-from . import (__version__, cloud, config, db, directory, library, metadata,
-               probe, scheduler, titelfilter, zeit)
+from . import (__version__, aufraeumen, cloud, config, db, directory, library,
+               metadata, probe, scheduler, titelfilter, zeit)
 from . import recorder as recorder_mod
 from .recorder import recorder
+
+# So viele Aufnahmen zeigt die Bibliothek auf einmal. Zu jeder werden die
+# Titelmarken beurteilt, das kostet Zeit - an aeltere kommt man ueber die
+# Filter und die Sortierung.
+BIBLIOTHEK_LIMIT = 200
+
+# Felder des Filters. Stehen hier einmal, weil Formular, Abfrage und die
+# Rueckkehr nach dem Loeschen dieselben Namen brauchen.
+FILTERFELDER = ("sender", "plan", "monat", "cloud", "datei", "sort", "gruppe")
 
 STATE_LABELS = {
     "running": "laeuft",
@@ -326,14 +335,26 @@ def create_app():
 
     @app.route("/recordings", methods=["GET"])
     def recordings_page():
+        zustaende = ["completed", "cancelled", "failed"]
+        filter_ = {name: (request.args.get(name) or "").strip()
+                   for name in FILTERFELDER}
+        if filter_["sort"] not in db.SORTIERUNGEN:
+            filter_["sort"] = "neu"
+        if filter_["gruppe"] not in aufraeumen.GRUPPIERUNGEN:
+            filter_["gruppe"] = "aus"
+
         eintraege = db.list_recordings(
-            states=["completed", "cancelled", "failed"], limit=200)
+            states=zustaende, limit=BIBLIOTHEK_LIMIT,
+            sender=filter_["sender"] or None, plan=filter_["plan"] or None,
+            monat=filter_["monat"] or None, cloud=filter_["cloud"] or None,
+            sortierung=filter_["sort"])
+        gekappt = len(eintraege) >= BIBLIOTHEK_LIMIT
         marken = db.track_marks_for(e["id"] for e in eintraege)
         # Die Muster haengen am Sender, nicht an der Aufnahme - einmal holen
         # statt je Eintrag.
         muster = {s["key"]: titelfilter.muster_aus_text(s.get("title_filters"))
                   for s in db.list_stations()}
-        gesamt = 0
+        jetzt = zeit.jetzt()
         for item in eintraege:
             roh = [
                 dict(m, zeit=_format_position(m["position_s"]))
@@ -352,13 +373,37 @@ def create_app():
             item["state_label"] = STATE_LABELS.get(item["state"], item["state"])
             item["duration_text"] = _span(item["started_at"], item["ended_at"])
             item["cloud_text"] = cloud.ZUSTAND_TEXT.get(item.get("cloud_state"), "")
-            if pfad:
-                gesamt += item["size_bytes"] or 0
+            item["tage"] = _alter_in_tagen(item["started_at"], jetzt)
 
-        return render_template("recordings.html", seite="bibliothek",
-                               recordings=eintraege, gesamt=gesamt,
-                               urteile=titelfilter.URTEIL_TEXT,
-                               cloud=cloud.uebersicht())
+        # Ob die Datei da ist, weiss nur das Dateisystem - dieser Filter
+        # greift deshalb erst hier, nicht in der Abfrage.
+        if filter_["datei"] == "fehlt":
+            eintraege = [e for e in eintraege if not e["vorhanden"]]
+        elif filter_["datei"] == "da":
+            eintraege = [e for e in eintraege if e["vorhanden"]]
+
+        gesamt = sum(e["size_bytes"] or 0 for e in eintraege if e["vorhanden"])
+        plan_namen = {job["id"]: job["name"] for job in db.list_jobs()}
+        werte = db.recording_filterwerte(zustaende)
+
+        return render_template(
+            "recordings.html", seite="bibliothek",
+            recordings=eintraege, gesamt=gesamt, gekappt=gekappt,
+            grenze=BIBLIOTHEK_LIMIT,
+            gruppen=aufraeumen.gruppen(eintraege, filter_["gruppe"], plan_namen),
+            filter=filter_,
+            filter_aktiv=any(filter_[name] for name in
+                             ("sender", "plan", "monat", "cloud", "datei")),
+            auswahl={
+                "sender": werte["sender"],
+                "plaene": [(kennung, plan_namen.get(kennung, "Geloeschter Zeitplan"))
+                           for kennung in werte["plaene"]],
+                "ohne_plan": werte["ohne_plan"],
+                "monate": [(m, aufraeumen.monatstext(m)) for m in werte["monate"]],
+            },
+            reste=aufraeumen.reste(),
+            urteile=titelfilter.URTEIL_TEXT,
+            cloud=cloud.uebersicht())
 
     @app.route("/recordings/cloud/<rid>", methods=["POST"])
     def cloud_recording(rid):
@@ -432,6 +477,41 @@ def create_app():
         db.delete_recording(rid)
         flash("Aufnahme geloescht.", "ok")
         return redirect(_ingress_base() + "recordings")
+
+    @app.route("/recordings/delete-many", methods=["POST"])
+    def delete_recordings():
+        """Loescht die angekreuzten Aufnahmen in einem Schwung."""
+        kennungen = request.form.getlist("auswahl")
+        if not kennungen:
+            flash("Es war keine Aufnahme angekreuzt.", "error")
+            return redirect(_bibliothek_ziel())
+
+        bericht = aufraeumen.loesche_aufnahmen(kennungen)
+        if bericht["geloescht"]:
+            flash(f"{bericht['geloescht']} Aufnahme(n) geloescht, "
+                  f"{format_size(bericht['bytes'])} wieder frei.", "ok")
+        # Jedes uebergangene Stueck wird genannt: wer 20 ankreuzt und 18
+        # loeschen kann, soll nicht glauben, alle 20 seien weg.
+        for problem in bericht["probleme"]:
+            flash(problem, "error")
+        return redirect(_bibliothek_ziel())
+
+    @app.route("/recordings/reste", methods=["POST"])
+    def clean_reste():
+        """Raeumt liegengebliebene Segmente oder Eintraege ohne Datei weg."""
+        art = (request.form.get("art") or "").strip()
+        bericht = aufraeumen.reste_entfernen(art)
+        if bericht["anzahl"] and art == "ordner":
+            flash(f"{bericht['anzahl']} Rest(e) im Arbeitsordner geloescht, "
+                  f"{format_size(bericht['bytes'])} wieder frei.", "ok")
+        elif bericht["anzahl"]:
+            flash(f"{bericht['anzahl']} Eintrag/Eintraege ohne Datei entfernt.",
+                  "ok")
+        elif not bericht["probleme"]:
+            flash("Es war nichts aufzuraeumen.", "ok")
+        for problem in bericht["probleme"]:
+            flash(problem, "error")
+        return redirect(_bibliothek_ziel())
 
     # --- Schnittstellen --------------------------------------------------
 
@@ -526,24 +606,32 @@ def _mimetype(ext):
 
 
 def _recording_path(eintrag, still=False):
-    """Pfad einer Aufnahme - nur innerhalb des Zielordners und nur, wenn da.
+    """Pfad einer Aufnahme. Die Regel steht in library, hier nur der Zugang."""
+    return library.aufnahme_pfad(eintrag, still=still)
 
-    Der Pfad stammt aus der Datenbank, wird aber trotzdem gegen den
-    Zielordner geprueft: ausgeliefert wird ausschliesslich, was dort liegt.
+
+def _bibliothek_ziel():
+    """Zurueck zur Bibliothek, mit denselben Filtern wie vorher.
+
+    Nach dem Loeschen soll die Ansicht stehen bleiben - wer drei von zwanzig
+    alten Aufnahmen eines Senders wegraeumt, will nicht wieder von vorn
+    filtern. Uebernommen werden nur die bekannten Felder.
     """
-    roh = eintrag.get("output_file")
-    if not roh:
-        return None
-    try:
-        pfad = Path(roh).resolve()
-        wurzel = config.OUTPUT_DIR.resolve()
-        pfad.relative_to(wurzel)
-    except (OSError, ValueError):
-        if not still:
-            print(f"[web] Abgelehnt, liegt ausserhalb des Zielordners: {roh}",
-                  flush=True)
-        return None
-    return pfad if pfad.is_file() else None
+    paare = [(name, request.form.get(name) or "") for name in FILTERFELDER]
+    frage = urlencode([(name, wert) for name, wert in paare if wert])
+    return _ingress_base() + "recordings" + (f"?{frage}" if frage else "")
+
+
+def _alter_in_tagen(start, jetzt):
+    """Wie viele Tage die Aufnahme her ist - fuer die Auswahlhilfe.
+
+    Ueber zeit gerechnet, nicht mit einer Subtraktion: sonst zaehlt in der
+    Umstellungsnacht eine Stunde doppelt oder gar nicht.
+    """
+    zeitpunkt = _parse(start)
+    if not zeitpunkt:
+        return 0
+    return max(0, int(zeit.sekunden_zwischen(zeitpunkt, jetzt) // 86400))
 
 
 def _format_position(sekunden):

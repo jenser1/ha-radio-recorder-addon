@@ -31,7 +31,8 @@ os.environ["RR_FAKE_RCLONE_LOG"] = str(RCLONE_LOG)
 os.environ["RR_FAKE_RCLONE_ZAEHLER"] = str(WORK / "rclone.zaehler")
 sys.path.insert(0, str(PROJECT))
 
-from radio_recorder import __version__, cloud, config, db, web, zeit  # noqa: E402
+from radio_recorder import (__version__, aufraeumen, cloud, config, db, web,  # noqa: E402
+                            zeit)
 from radio_recorder.recorder import Recorder                          # noqa: E402
 
 config.FFMPEG = [sys.executable, str(HERE / "fake_ffmpeg.py")]
@@ -634,7 +635,200 @@ pruefe("token = frisch" in kopie_conf.read_text(encoding="utf-8"),
 cloud_aus()
 
 
-print("\n=== 13. Add-on-Dateien ===")
+print("\n=== 13. Aufraeumen von Hand ===")
+# Geloescht wird nur, was jemand ankreuzt - es gibt bewusst keine Regel nach
+# Alter, Anzahl oder Platz. Geprueft wird deshalb vor allem, dass die
+# Auswahl trifft, was sie soll, und dass Unantastbares liegen bleibt.
+cloud_aus()
+
+
+def aufnahme_mit(rid, sender="SUNSHINE LIVE", beginn=None, datei=True,
+                 job_id=None, cloud_state=None):
+    """Fertige Aufnahme mit frei gewaehltem Sender und Beginn."""
+    beginn = beginn or zeit.text(zeit.jetzt())
+    config.OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    pfad = config.OUTPUT_DIR / f"{rid}.mp3"
+    if datei:
+        pfad.write_bytes(b"ID3" + b"\x00" * 1024)
+    db.create_recording(
+        recording_id=rid, station_key="", station_name=sender,
+        stream_url="", ext="mp3", started_at=beginn, planned_end=beginn,
+        work_dir="", job_id=job_id, state="completed")
+    db.update_recording(rid, ended_at=beginn, output_file=str(pfad),
+                        size_bytes=1027, cloud_state=cloud_state)
+    return pfad
+
+
+datei_a = lege_aufnahme_an("auf1")
+datei_b = lege_aufnahme_an("auf2")
+antwort = client.post("/recordings/delete-many",
+                      data={"auswahl": ["auf1", "auf2"]}, follow_redirects=True)
+seite = antwort.get_data(as_text=True)
+pruefe(db.get_recording("auf1") is None and db.get_recording("auf2") is None
+       and not datei_a.exists() and not datei_b.exists(),
+       "Angekreuzte Aufnahmen werden samt Datei geloescht")
+pruefe("2 Aufnahme(n) geloescht" in seite and "wieder frei" in seite,
+       "Meldung nennt Anzahl und freigewordenen Platz")
+
+antwort = client.post("/recordings/delete-many", data={}, follow_redirects=True)
+pruefe("keine Aufnahme angekreuzt" in antwort.get_data(as_text=True),
+       "Leere Auswahl wird mit Hinweis abgelehnt")
+
+bericht = aufraeumen.loesche_aufnahmen(["gibtsnicht"])
+pruefe(bericht["geloescht"] == 0
+       and any("gibt es nicht mehr" in p for p in bericht["probleme"]),
+       "Unbekannte Kennung wird gemeldet, nicht uebergangen", f"-> {bericht}")
+
+gespielte_aufnahme("lauf1")
+bericht = aufraeumen.loesche_aufnahmen(["lauf1"])
+pruefe(db.get_recording("lauf1") is not None and bericht["geloescht"] == 0
+       and any("laeuft noch" in p for p in bericht["probleme"]),
+       "Laufende Aufnahme bleibt stehen und wird gemeldet", f"-> {bericht}")
+
+datei_c = lege_aufnahme_an("up1")
+db.update_recording("up1", cloud_state="uploading")
+bericht = aufraeumen.loesche_aufnahmen(["up1"])
+pruefe(datei_c.is_file() and db.get_recording("up1") is not None
+       and any("Cloud" in p for p in bericht["probleme"]),
+       "Waehrend des Uploads wird nichts geloescht", f"-> {bericht}")
+db.update_recording("up1", cloud_state="done")
+
+# Aus 18 von 20 soll niemand 20 lesen.
+datei_d = lege_aufnahme_an("teil1")
+bericht = aufraeumen.loesche_aufnahmen(["teil1", "lauf1"])
+pruefe(bericht["geloescht"] == 1 and len(bericht["probleme"]) == 1
+       and not datei_d.exists(),
+       "Teils geloescht, teils gemeldet - beides steht im Bericht",
+       f"-> {bericht}")
+
+# Eine Datei ausserhalb des Zielordners wird nicht angefasst, der Eintrag
+# laesst sich aber loswerden.
+aussen = WORK / "aussen.mp3"
+aussen.write_bytes(b"ID3" + b"\x00" * 100)
+db.create_recording(recording_id="aussen1", station_key="",
+                    station_name="Fremd", stream_url="", ext="mp3",
+                    started_at=zeit.text(zeit.jetzt()),
+                    planned_end=zeit.text(zeit.jetzt()), work_dir="",
+                    state="completed")
+db.update_recording("aussen1", output_file=str(aussen), size_bytes=103)
+bericht = aufraeumen.loesche_aufnahmen(["aussen1"])
+pruefe(aussen.is_file() and db.get_recording("aussen1") is None
+       and any("ausserhalb" in p for p in bericht["probleme"]),
+       "Datei ausserhalb des Zielordners bleibt liegen, Eintrag geht weg",
+       f"-> {bericht}")
+
+print("  -- Filter und Gruppen")
+alt_a = aufnahme_mit("f_alt", sender="Radio Alt",
+                     beginn="2026-01-15T20:00:00+01:00")
+aufnahme_mit("f_neu", sender="Radio Alt", cloud_state="done")
+aufnahme_mit("f_weg", sender="Radio Weg", datei=False)
+
+nur_alt = db.list_recordings(states=["completed"], limit=200, sender="Radio Alt")
+pruefe(len(nur_alt) == 2 and all(e["station_name"] == "Radio Alt" for e in nur_alt),
+       "Filter nach Sender greift in der Abfrage", f"-> {len(nur_alt)}")
+januar = db.list_recordings(states=["completed"], limit=200, monat="2026-01")
+pruefe([e["id"] for e in januar] == ["f_alt"],
+       "Filter nach Monat greift", f"-> {[e['id'] for e in januar]}")
+in_cloud = db.list_recordings(states=["completed"], limit=200, cloud="done")
+pruefe(in_cloud and all(e["cloud_state"] == "done" for e in in_cloud)
+       and any(e["id"] == "f_neu" for e in in_cloud),
+       "Filter nach Cloud-Zustand greift")
+aelteste = db.list_recordings(states=["completed"], limit=200, sortierung="alt")
+pruefe(aelteste and aelteste[0]["id"] == "f_alt",
+       "Sortierung 'aelteste zuerst' bringt alte Aufnahmen in Reichweite",
+       f"-> {aelteste[0]['id'] if aelteste else None}")
+groesste = db.list_recordings(states=["completed"], limit=200, sortierung="gross")
+pruefe(groesste and groesste[0]["size_bytes"] >= groesste[-1]["size_bytes"],
+       "Sortierung nach Groesse zeigt die dicken Brocken oben")
+werte = db.recording_filterwerte(["completed", "cancelled", "failed"])
+pruefe("Radio Alt" in werte["sender"] and "2026-01" in werte["monate"]
+       and werte["ohne_plan"] is True,
+       "Auswahllisten nennen nur vorkommende Werte", f"-> {werte['monate'][:3]}")
+
+seite = client.get("/recordings?sender=Radio+Alt").get_data(as_text=True)
+pruefe('value="f_alt"' in seite and 'value="web1"' not in seite,
+       "Die Seite zeigt mit Filter nur die passenden Aufnahmen")
+seite = client.get("/recordings?datei=fehlt").get_data(as_text=True)
+pruefe('value="f_weg"' in seite and 'value="f_alt"' not in seite,
+       "Filter 'Datei fehlt' greift, obwohl das nur das Dateisystem weiss")
+seite = client.get("/recordings?gruppe=sender").get_data(as_text=True)
+pruefe('class="gruppe"' in seite and "Radio Alt" in seite,
+       "Gruppierung nach Sender zeigt Gruppen mit Summe")
+seite = client.get("/recordings?monat=1999-13").get_data(as_text=True)
+pruefe("keine Aufnahme" in seite,
+       "Filter ohne Treffer sagt das, statt leer zu bleiben")
+seite = client.get("/recordings?sort=unfug&gruppe=unfug").get_data(as_text=True)
+pruefe("recordings/delete-many" in seite and 'class="gruppe"' not in seite,
+       "Unsinnige Filterwerte fallen auf die Vorgabe zurueck")
+pruefe(aufraeumen.monatstext("2026-11") == "November 2026"
+       and aufraeumen.monatstext("kaputt") == "Ohne Datum",
+       "Monatsnamen auf Deutsch, auch bei Unsinn",
+       f"-> {aufraeumen.monatstext('2026-11')}")
+
+antwort = client.post("/recordings/delete-many",
+                      data={"auswahl": ["f_alt"], "sender": "Radio Alt",
+                            "sort": "alt"})
+ziel = antwort.headers.get("Location", "")
+pruefe(antwort.status_code == 302 and "sender=Radio+Alt" in ziel
+       and "sort=alt" in ziel and not alt_a.exists(),
+       "Nach dem Loeschen bleibt die gefilterte Ansicht stehen", f"-> {ziel}")
+
+print("  -- Reste")
+waise = config.WORK_DIR / "rest_waise"
+waise.mkdir(parents=True, exist_ok=True)
+(waise / "seg_00001.mp3").write_bytes(b"x" * 500)
+einzeldatei = config.WORK_DIR / "uebrig.txt"
+einzeldatei.write_bytes(b"x" * 10)
+
+befund = aufraeumen.reste()
+namen = [o["name"] for o in befund["ordner"]]
+pruefe("rest_waise" in namen and befund["ordner_bytes"] >= 510,
+       "Liegengebliebene Segmente werden gefunden, mit Groesse", f"-> {namen}")
+pruefe("uebrig.txt" in namen, "Auch eine einzelne Datei im Arbeitsordner")
+pruefe("lauf1" not in namen,
+       "Der Arbeitsordner einer laufenden Aufnahme bleibt tabu", f"-> {namen}")
+pruefe(any(o["name"] == "rest_waise" and "Keine Aufnahme dazu" in o["grund"]
+           for o in befund["ordner"]),
+       "Der Grund steht dabei")
+pruefe(any(e["id"] == "f_weg" for e in befund["eintraege"]),
+       "Eintrag ohne Datei wird als Rest gefuehrt")
+pruefe(all(e["id"] != "aussen1" for e in befund["eintraege"]),
+       "Eine Datei ausserhalb des Zielordners ist kein Rest")
+
+seite = client.get("/recordings").get_data(as_text=True)
+pruefe("Im Arbeitsordner liegengeblieben" in seite
+       and "Einträge ohne Datei" in seite,
+       "Die Bibliothek zeigt die Reste an")
+
+bericht = aufraeumen.reste_entfernen("beliebig")
+pruefe(bericht["anzahl"] == 0 and bericht["probleme"],
+       "Unbekannte Art wird abgelehnt", f"-> {bericht}")
+
+antwort = client.post("/recordings/reste", data={"art": "ordner"},
+                      follow_redirects=True)
+pruefe(not waise.exists() and not einzeldatei.exists()
+       and (config.WORK_DIR / "lauf1").is_dir(),
+       "Reste im Arbeitsordner weg, laufende Aufnahme unberuehrt")
+pruefe("wieder frei" in antwort.get_data(as_text=True),
+       "Auch hier wird gesagt, wie viel frei wurde")
+
+antwort = client.post("/recordings/reste", data={"art": "eintraege"},
+                      follow_redirects=True)
+pruefe(db.get_recording("f_weg") is None,
+       "Eintrag ohne Datei laesst sich entfernen")
+pruefe(db.get_recording("up1") is not None,
+       "Aufnahmen mit Datei bleiben dabei unangetastet")
+
+antwort = client.post("/recordings/reste", data={"art": "ordner"},
+                      follow_redirects=True)
+pruefe("nichts aufzuraeumen" in antwort.get_data(as_text=True).lower(),
+       "Zweiter Lauf sagt, dass nichts mehr da war")
+seite = client.get("/recordings").get_data(as_text=True)
+pruefe("Nichts aufzuräumen" in seite,
+       "Ohne Reste sagt die Bibliothek das ausdruecklich")
+
+
+print("\n=== 14. Add-on-Dateien ===")
 # Der Container laesst sich hier nicht bauen. Was dort zusammenpassen muss,
 # wird wenigstens in den Dateien geprueft.
 yaml_text = (PROJECT / "config.yaml").read_text(encoding="utf-8")

@@ -67,6 +67,20 @@ nav a{padding:8px 15px;border-radius:9px;text-decoration:none;color:var(--muted)
 nav a.aktiv{background:var(--accent);color:#fff}
 nav a:hover{filter:brightness(1.15)}
 audio{width:100%;margin-top:8px;filter:invert(.92) hue-rotate(180deg)}
+/* Aufraeumen: Filter, Auswahl, Gruppen */
+.filter{background:var(--sunk);border-radius:10px;padding:12px;margin:10px 0}
+.filter label{margin-bottom:3px}
+/* Kaestchen duerfen nicht die ganze Spalte breit werden wie Eingabefelder */
+.kasten{width:auto;margin:0}
+/* Bleibt beim Scrollen stehen - sonst muesste man nach dem Ankreuzen von
+   zwanzig Zeilen wieder nach oben suchen. */
+.werkzeuge{position:sticky;top:0;z-index:2;background:var(--card);
+  padding:10px 0;border-bottom:1px solid var(--line);margin-bottom:6px}
+.werkzeuge button[disabled]{opacity:.45;cursor:not-allowed}
+.gruppe{border:1px solid var(--line);border-radius:10px;margin:10px 0;
+  padding:4px 10px}
+.gruppe>summary{cursor:pointer;padding:8px 0;display:flex;gap:10px;
+  align-items:center;flex-wrap:wrap}
 /* Titelliste: Aussortiertes nur auf Wunsch, dann ausgegraut */
 .marken .schalter{width:auto;margin:10px 6px 0 0;vertical-align:middle}
 .marken .schalter-text{display:inline;font-size:.85rem;cursor:pointer}

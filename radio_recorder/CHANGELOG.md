@@ -4,6 +4,28 @@ Alle nennenswerten Änderungen an diesem Add-on.
 Die Versionsnummer in `config.yaml` steuert, wann Home Assistant ein
 Update anbietet - eigene GitHub-Releases braucht es dafür nicht.
 
+## Version 0.10.0
+
+- **Aufräumen von Hand.** Die Bibliothek hat jetzt Kästchen: mehrere
+  Aufnahmen lassen sich ankreuzen und in einem Schwung löschen, statt eine
+  nach der anderen mit je einer Rückfrage. Danach steht da, wie viel Platz
+  frei wurde.
+
+- **Finden, was weg kann.** Filter nach Sender, Zeitplan, Monat,
+  Cloud-Zustand und fehlender Datei; Sortierung nach Alter oder Größe;
+  wahlweise Gruppen nach Sender, Zeitplan oder Monat, jede mit Anzahl und
+  Summe. Ankreuzhilfen für „älter als 30 Tage", „in der Cloud" und „Datei
+  fehlt" setzen nur die Häkchen - gelöscht wird erst auf Knopfdruck.
+
+- **Reste.** Ein eigener Kasten zeigt, was keine Aufnahme ist und trotzdem
+  Platz belegt: liegengebliebene Segmente gescheiterter Aufnahmen im
+  Arbeitsordner und Einträge, deren Datei über die Netzwerkfreigabe
+  verschwunden ist. Der Arbeitsordner einer laufenden Aufnahme bleibt tabu.
+
+- Es löscht weiterhin **nichts von selbst**. Eine Regel nach Alter, Anzahl
+  oder freiem Platz gibt es bewusst nicht, und eine Kopie in der Cloud wird
+  nie mitgelöscht.
+
 ## Version 0.9.0
 
 - **Kopie in die Cloud.** Fertige Aufnahmen lassen sich zusätzlich in eine

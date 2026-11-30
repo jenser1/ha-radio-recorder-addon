@@ -9,7 +9,7 @@ Zeichnet Internetradio zeitgesteuert mit FFmpeg auf – manuell oder nach
 Zeitplan, bis zu 24 Stunden am Stück.
 </p>
 
-![Version](https://img.shields.io/badge/Version-0.9.0-blue)
+![Version](https://img.shields.io/badge/Version-0.10.0-blue)
 ![Lizenz](https://img.shields.io/badge/Lizenz-MIT-green)
 [![Erstellt mit Claude Code](https://img.shields.io/badge/Erstellt%20mit-Claude%20Code-d97757)](https://claude.com/claude-code)
 
@@ -49,6 +49,8 @@ Updates kommen danach wie bei jedem anderen Add-on über den Store.
   Nachlauf, pausierbar
 * Bibliothek mit Abspielen, Herunterladen und Löschen; vorhandene
   Dateien im Zielordner werden von selbst aufgenommen
+* Aufräumen von Hand: mehrere Aufnahmen ankreuzen und in einem Schwung
+  löschen, mit Filtern, Gruppen und Summen — automatisch gelöscht wird nie
 * Angefangene Aufnahmen überstehen einen Neustart des Add-ons
 * Speicherplatz wird vor dem Start geprüft und während der Aufnahme überwacht
 * Auf Wunsch eine Kopie in die Cloud – WebDAV, S3 oder alles, was
@@ -70,7 +72,7 @@ ist, steht hier, damit klar ist, worauf man sich verlassen kann.
 |---|---|---|
 | **0** | Fundament: Zeitzone, SQLite, neustartsichere Aufnahmen, sichtbare Fehler, Speicherplatzprüfung | ✅ seit 0.3.0 |
 | **1** | Sender verwalten und suchen, Codec-Erkennung, Zeitpläne mit Endzeit und Vor-/Nachlauf, Bibliothek | ✅ seit 0.4.0 |
-| **2** | Speicherziele: NAS, Aufräumregeln, Cloud-Upload | ◐ NAS über HA-Netzwerkspeicher nutzbar, Cloud-Kopie seit 0.9.0, Aufräumregeln offen |
+| **2** | Speicherziele: NAS, Aufräumen, Cloud-Upload | ✅ NAS über HA-Netzwerkspeicher nutzbar, Cloud-Kopie seit 0.9.0, Aufräumen seit 0.10.0 |
 | **3** | Aufnahmen in Einzeltitel zerlegen | ◐ siehe unten |
 | **4** | Home-Assistant-Anbindung über MQTT: Sensoren, Schalter, Benachrichtigungen | ○ offen |
 | **5** | Podcast-Abos, Statistik, Programmführer | ○ offen |

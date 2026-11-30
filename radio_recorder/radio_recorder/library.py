@@ -134,6 +134,32 @@ def _stationsnamen():
     return sorted(paare, key=lambda paar: len(paar[0]), reverse=True)
 
 
+def aufnahme_pfad(eintrag, still=False):
+    """Pfad einer Aufnahme - nur innerhalb des Zielordners und nur, wenn da.
+
+    Der Pfad steht in der Datenbank, wird aber trotzdem gegen den Zielordner
+    geprueft: ausgeliefert, abgespielt und geloescht wird ausschliesslich,
+    was dort liegt.
+
+    Die einzige Fassung dieser Regel. Anzeige, Auslieferung und Loeschen
+    duerfen nicht auseinanderlaufen - sonst zeigt die Bibliothek eine
+    Aufnahme als vorhanden an, die sich nicht loeschen laesst, oder
+    umgekehrt.
+    """
+    roh = eintrag.get("output_file")
+    if not roh:
+        return None
+    try:
+        pfad = Path(roh).resolve()
+        pfad.relative_to(config.OUTPUT_DIR.resolve())
+    except (OSError, ValueError):
+        if not still:
+            print(f"[bibliothek] Abgelehnt, liegt ausserhalb des "
+                  f"Zielordners: {roh}", flush=True)
+        return None
+    return pfad if pfad.is_file() else None
+
+
 def _vergleichbar(pfad):
     """Pfad in einer Form, die sich zuverlaessig vergleichen laesst."""
     try:

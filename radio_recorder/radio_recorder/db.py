@@ -455,18 +455,89 @@ def get_recording(recording_id):
     return dict(row) if row else None
 
 
-def list_recordings(states=None, limit=50):
-    query = "SELECT * FROM recordings"
-    params = []
+SORTIERUNGEN = {
+    "neu": "started_at DESC",
+    "alt": "started_at ASC",
+    "gross": "size_bytes DESC",
+}
+
+
+def list_recordings(states=None, limit=50, sender=None, plan=None, monat=None,
+                    cloud=None, sortierung="neu"):
+    """Aufnahmen, auf Wunsch eingeschraenkt.
+
+    Die Filter dienen dem Aufraeumen: ohne sie muesste man sich durch alles
+    scrollen, um die zwoelf alten Mitschnitte eines Senders zu finden.
+    Gefiltert wird in der Abfrage, nicht hinterher - sonst waere immer nur
+    das erste Stueck der Liste durchsuchbar.
+
+    * ``sender``  Sendername, wie er in der Aufnahme steht. Nicht der
+      Schluessel: bei gefundenen Dateien ist der leer.
+    * ``plan``    Kennung des Zeitplans, ``"keiner"`` fuer alles ohne.
+    * ``monat``   ``JJJJ-MM``, nach dem Beginn der Aufnahme.
+    * ``cloud``   ``done``, ``failed`` oder ``keine``.
+    """
+    bedingungen, params = [], []
     if states:
-        placeholders = ",".join("?" for _ in states)
-        query += f" WHERE state IN ({placeholders})"
+        platzhalter = ",".join("?" for _ in states)
+        bedingungen.append(f"state IN ({platzhalter})")
         params.extend(states)
-    query += " ORDER BY started_at DESC LIMIT ?"
+    if sender:
+        bedingungen.append("station_name = ?")
+        params.append(sender)
+    if plan == "keiner":
+        bedingungen.append("(job_id IS NULL OR job_id = '')")
+    elif plan:
+        bedingungen.append("job_id = ?")
+        params.append(plan)
+    if monat:
+        bedingungen.append("started_at LIKE ?")
+        params.append(f"{monat}%")
+    if cloud == "keine":
+        bedingungen.append("(cloud_state IS NULL OR cloud_state = '')")
+    elif cloud:
+        bedingungen.append("cloud_state = ?")
+        params.append(cloud)
+
+    query = "SELECT * FROM recordings"
+    if bedingungen:
+        query += " WHERE " + " AND ".join(bedingungen)
+    query += f" ORDER BY {SORTIERUNGEN.get(sortierung, SORTIERUNGEN['neu'])}"
+    query += " LIMIT ?"
     params.append(int(limit))
     with connect() as conn:
         rows = conn.execute(query, params).fetchall()
     return [dict(r) for r in rows]
+
+
+def recording_filterwerte(states=None):
+    """Welche Sender, Zeitplaene und Monate in den Aufnahmen vorkommen.
+
+    Nur das steht in den Auswahllisten: ein Filter, der nichts findet, ist
+    schlimmer als keiner.
+    """
+    where, params = "", []
+    if states:
+        platzhalter = ",".join("?" for _ in states)
+        where = f" WHERE state IN ({platzhalter})"
+        params = list(states)
+    with connect() as conn:
+        sender = [r["station_name"] for r in conn.execute(
+            f"SELECT DISTINCT station_name FROM recordings{where} "
+            f"ORDER BY station_name", params).fetchall() if r["station_name"]]
+        plaene = [r["job_id"] for r in conn.execute(
+            f"SELECT DISTINCT job_id FROM recordings{where}", params
+        ).fetchall()]
+        monate = [r["monat"] for r in conn.execute(
+            f"SELECT DISTINCT substr(started_at, 1, 7) AS monat "
+            f"FROM recordings{where} ORDER BY monat DESC", params
+        ).fetchall() if r["monat"]]
+    return {
+        "sender": sender,
+        "plaene": [p for p in plaene if p],
+        "ohne_plan": any(not p for p in plaene),
+        "monate": monate,
+    }
 
 
 def delete_recording(recording_id):

@@ -103,6 +103,41 @@ gibt keinen Papierkorb.
 Ausgeliefert wird ausschließlich, was im eingestellten Zielordner liegt.
 Zeigt ein Eintrag auf eine Datei außerhalb, wird sie nicht ausgeliefert.
 
+### Aufräumen
+
+Das Add-on löscht **nie von selbst**. Es gibt keine Regel nach Alter, Anzahl
+oder freiem Platz - welche Aufnahme bleibt, entscheiden Sie. Damit das nicht
+in Klickarbeit ausartet, gibt es Werkzeuge dafür:
+
+* **Mehrere auf einmal.** Jede Zeile hat ein Kästchen, **Ausgewählte
+  löschen** räumt sie in einem Schwung weg. Gefragt wird einmal, gemeldet
+  wird danach, wie viel Platz frei wurde.
+* **Filter und Sortierung.** Nach Sender, Zeitplan, Monat, Cloud-Zustand und
+  danach, ob die Datei überhaupt noch da ist. Sortieren nach Alter oder
+  Größe zeigt, wo der Platz steckt.
+* **Gruppen.** Nach Sender, Zeitplan oder Monat zusammengefasst, jede Gruppe
+  mit Anzahl und Summe und einem Knopf, der sie ganz ankreuzt.
+* **Ankreuzhilfen.** *älter als 30 Tage*, *in der Cloud*, *Datei fehlt* -
+  sie setzen nur die Häkchen. Gelöscht wird erst auf Knopfdruck.
+
+Was gerade aufgenommen oder hochgeladen wird, bleibt dabei stehen und wird
+gemeldet; es verschwindet nichts stillschweigend. Eine Kopie in der Cloud
+wird **nicht** mitgelöscht.
+
+#### Reste
+
+Darunter steht, was keine Aufnahme ist und trotzdem Platz belegt:
+
+* **Im Arbeitsordner liegengeblieben.** Scheitert das Zusammenfügen am Ende
+  einer Aufnahme, bleiben die Segmente absichtlich liegen, damit nichts
+  verloren geht. Der Arbeitsordner liegt auf der lokalen Platte - meist der
+  knapperen von beiden.
+* **Einträge ohne Datei.** Wer eine Aufnahme über die Netzwerkfreigabe
+  löscht, hinterlässt eine Zeile, die auf nichts mehr zeigt. Entfernt wird
+  dabei nur der Eintrag samt erkannter Titel.
+
+Der Arbeitsordner einer laufenden Aufnahme wird nie angetastet.
+
 ### Gemeldete Titel
 
 Meldet ein Sender Titelwechsel, schreibt das Add-on sie waehrend der

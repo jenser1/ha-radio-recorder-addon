@@ -1,25 +1,27 @@
 {% extends "base.html" %}
-{% block inhalt %}
 
-<div class="card">
-  <div class="row" style="justify-content:space-between;align-items:flex-start">
-    <h2 style="margin-bottom:0">Aufnahmen</h2>
-    <form method="post" action="{{ base }}recordings/scan">
-      <button class="ghost klein" title="Zielordner nach Aufnahmen durchsuchen,
-die noch nicht in der Liste stehen">🔎 Zielordner durchsuchen</button>
-    </form>
-  </div>
-  {% if recordings %}
-  <p class="small">
-    {{ recordings | length }} Aufnahme(n) · {{ gesamt | groesse }} belegt
-  </p>
+{# Die Tabelle steht einmal hier und wird fuer die flache Liste wie fuer
+   jede Gruppe benutzt. Was sie braucht, bekommt sie als Argument: ein
+   Makro sieht den Seiten-Zusammenhang nicht von sich aus. #}
+{% macro tabelle(items, gruppe, base, cloud, urteile) %}
   <table>
     <tr>
+      <th style="width:28px"></th>
       <th>Status</th><th>Sender</th><th>Beginn</th>
       <th class="hide-s">Dauer</th><th>Größe</th><th></th>
     </tr>
-    {% for item in recordings %}
+    {% for item in items %}
     <tr>
+      <td>
+        {# Gehoert zum Formular weiter oben - verschachtelte Formulare gibt
+           es in HTML nicht, und in den Zeilen stehen schon welche. #}
+        <input type="checkbox" class="kasten waehlbar" form="aufraeumen"
+               name="auswahl" value="{{ item.id }}"
+               data-gruppe="{{ gruppe }}" data-tage="{{ item.tage }}"
+               data-cloud="{{ item.cloud_state or '' }}"
+               data-fehlt="{{ 0 if item.vorhanden else 1 }}"
+               aria-label="Diese Aufnahme auswählen">
+      </td>
       <td>
         <span class="badge {{ item.state }}">{{ item.state_label }}</span>
         {% if item.discovered %}
@@ -60,7 +62,7 @@ diesem Add-on aufgenommen">gefunden</span>
       </td>
     </tr>
     {% if item.marks %}
-    <tr><td colspan="6">
+    <tr><td colspan="7">
       <details>
         <summary style="cursor:pointer" class="small">
           🎵 {{ item.lieder | length }} Titel erkannt
@@ -100,28 +102,324 @@ diesem Add-on aufgenommen">gefunden</span>
     </td></tr>
     {% endif %}
     {% if item.cloud_state == 'failed' and item.cloud_error %}
-    <tr><td colspan="6" class="err">☁ Upload fehlgeschlagen: {{ item.cloud_error }}</td></tr>
+    <tr><td colspan="7" class="err">☁ Upload fehlgeschlagen: {{ item.cloud_error }}</td></tr>
     {% endif %}
     {% if item.error %}
-    <tr><td colspan="6" class="err">⚠ {{ item.error }}</td></tr>
+    <tr><td colspan="7" class="err">⚠ {{ item.error }}</td></tr>
     {% elif item.vorhanden %}
     <tr>
-      <td colspan="6">
+      <td colspan="7">
         <span class="mono">{{ item.output_file }}</span>
         <audio controls preload="none"
                src="{{ base }}recordings/play/{{ item.id }}"></audio>
       </td>
     </tr>
     {% elif item.output_file %}
-    <tr><td colspan="6" class="err">
+    <tr><td colspan="7" class="err">
       Datei nicht mehr vorhanden: <span class="mono">{{ item.output_file }}</span>
     </td></tr>
     {% endif %}
     {% endfor %}
   </table>
+{% endmacro %}
+
+{% block inhalt %}
+
+<div class="card">
+  <div class="row" style="justify-content:space-between;align-items:flex-start">
+    <h2 style="margin-bottom:0">Aufnahmen</h2>
+    <form method="post" action="{{ base }}recordings/scan">
+      <button class="ghost klein" title="Zielordner nach Aufnahmen durchsuchen,
+die noch nicht in der Liste stehen">🔎 Zielordner durchsuchen</button>
+    </form>
+  </div>
+
+  {% if recordings or filter_aktiv %}
+  <form method="get" action="{{ base }}recordings" class="filter">
+    <div class="grid">
+      <div>
+        <label for="f-sender">Sender</label>
+        <select id="f-sender" name="sender">
+          <option value="">alle</option>
+          {% for name in auswahl.sender %}
+          <option value="{{ name }}" {{ 'selected' if filter.sender == name }}>{{ name }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="f-plan">Zeitplan</label>
+        <select id="f-plan" name="plan">
+          <option value="">alle</option>
+          {% for kennung, name in auswahl.plaene %}
+          <option value="{{ kennung }}" {{ 'selected' if filter.plan == kennung }}>{{ name }}</option>
+          {% endfor %}
+          {% if auswahl.ohne_plan %}
+          <option value="keiner" {{ 'selected' if filter.plan == 'keiner' }}>
+            ohne Zeitplan</option>
+          {% endif %}
+        </select>
+      </div>
+      <div>
+        <label for="f-monat">Monat</label>
+        <select id="f-monat" name="monat">
+          <option value="">alle</option>
+          {% for schluessel, text in auswahl.monate %}
+          <option value="{{ schluessel }}" {{ 'selected' if filter.monat == schluessel }}>{{ text }}</option>
+          {% endfor %}
+        </select>
+      </div>
+      <div>
+        <label for="f-cloud">Cloud-Kopie</label>
+        <select id="f-cloud" name="cloud">
+          <option value="">egal</option>
+          <option value="done" {{ 'selected' if filter.cloud == 'done' }}>in der Cloud</option>
+          <option value="keine" {{ 'selected' if filter.cloud == 'keine' }}>keine</option>
+          <option value="failed" {{ 'selected' if filter.cloud == 'failed' }}>fehlgeschlagen</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-datei">Datei</label>
+        <select id="f-datei" name="datei">
+          <option value="">egal</option>
+          <option value="da" {{ 'selected' if filter.datei == 'da' }}>vorhanden</option>
+          <option value="fehlt" {{ 'selected' if filter.datei == 'fehlt' }}>fehlt</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-sort">Sortierung</label>
+        <select id="f-sort" name="sort">
+          <option value="neu" {{ 'selected' if filter.sort == 'neu' }}>neueste zuerst</option>
+          <option value="alt" {{ 'selected' if filter.sort == 'alt' }}>älteste zuerst</option>
+          <option value="gross" {{ 'selected' if filter.sort == 'gross' }}>größte zuerst</option>
+        </select>
+      </div>
+      <div>
+        <label for="f-gruppe">Gruppieren</label>
+        <select id="f-gruppe" name="gruppe">
+          <option value="aus" {{ 'selected' if filter.gruppe == 'aus' }}>nicht</option>
+          <option value="sender" {{ 'selected' if filter.gruppe == 'sender' }}>nach Sender</option>
+          <option value="plan" {{ 'selected' if filter.gruppe == 'plan' }}>nach Zeitplan</option>
+          <option value="monat" {{ 'selected' if filter.gruppe == 'monat' }}>nach Monat</option>
+        </select>
+      </div>
+    </div>
+    <div class="row" style="margin-top:10px">
+      <button class="ghost klein">Anwenden</button>
+      {% if filter_aktiv or filter.gruppe != 'aus' or filter.sort != 'neu' %}
+      <a href="{{ base }}recordings" class="small">zurücksetzen</a>
+      {% endif %}
+    </div>
+  </form>
+  {% endif %}
+
+  {% if recordings %}
+  <p class="small">
+    {{ recordings | length }} Aufnahme(n) · {{ gesamt | groesse }} belegt
+    {%- if gekappt %} · nur die ersten {{ grenze }} werden gezeigt, ältere
+    über Sortierung und Filter{% endif %}
+  </p>
+
+  {# Eigenes Formular: die Kästchen in den Zeilen gehören über das
+     form-Attribut dazu, ohne verschachtelte Formulare. #}
+  <form id="aufraeumen" method="post" action="{{ base }}recordings/delete-many"
+        class="werkzeuge">
+    {% for name, wert in filter.items() %}
+    <input type="hidden" name="{{ name }}" value="{{ wert }}">
+    {% endfor %}
+    <div class="row">
+      <button class="danger klein" id="loeschknopf">🗑 Ausgewählte löschen</button>
+      <span class="small" id="gewaehlt">nichts ausgewählt</span>
+      <span class="row hilfen" hidden>
+        <span class="small">ankreuzen:</span>
+        <button type="button" class="ghost klein" data-hilfe="alle">alle</button>
+        <button type="button" class="ghost klein" data-hilfe="alt">älter als 30 Tage</button>
+        <button type="button" class="ghost klein" data-hilfe="cloud">in der Cloud</button>
+        <button type="button" class="ghost klein" data-hilfe="fehlt">Datei fehlt</button>
+        <button type="button" class="ghost klein" data-hilfe="keine">keine</button>
+      </span>
+    </div>
+  </form>
+
+  {% if gruppen %}
+    {% for gr in gruppen %}
+    <details class="gruppe" open>
+      <summary>
+        <strong>{{ gr.titel }}</strong>
+        <span class="small">{{ gr.anzahl }} Aufnahme(n) · {{ gr.bytes | groesse }}</span>
+        <button type="button" class="ghost klein hilfen" hidden
+                data-hilfe="gruppe" data-ziel="g{{ loop.index }}">ankreuzen</button>
+      </summary>
+      {{ tabelle(gr.eintraege, 'g' ~ loop.index, base, cloud, urteile) }}
+    </details>
+    {% endfor %}
+  {% else %}
+    {{ tabelle(recordings, '', base, cloud, urteile) }}
+  {% endif %}
+
+  {% elif filter_aktiv %}
+  <p class="small">Zu diesem Filter passt keine Aufnahme.</p>
   {% else %}
   <p class="small">Noch keine abgeschlossenen Aufnahmen.</p>
   {% endif %}
 </div>
 
+<div class="card">
+  <h2>Reste</h2>
+  <p class="small">
+    Was keine Aufnahme ist und trotzdem Platz belegt. Gelöscht wird auch hier
+    nur auf Knopfdruck.
+  </p>
+
+  {% if reste.leer %}
+  <p class="small">Nichts aufzuräumen.</p>
+  {% else %}
+
+  {% if reste.ordner %}
+  <h3>Im Arbeitsordner liegengeblieben</h3>
+  <p class="small">
+    <span class="mono">{{ reste.arbeitsordner }}</span> — Segmente
+    gescheiterter Aufnahmen. Sie bleiben absichtlich liegen, damit nichts
+    verloren geht; abgeholt hat sie bisher niemand. Der Arbeitsordner liegt
+    auf der lokalen Platte, meist der knapperen von beiden.
+  </p>
+  <table>
+    <tr><th>Ordner</th><th>Grund</th><th>Größe</th></tr>
+    {% for rest in reste.ordner %}
+    <tr>
+      <td class="mono">{{ rest.name }}</td>
+      <td class="small">{{ rest.grund }}</td>
+      <td class="small">{{ rest.bytes | groesse }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <form method="post" action="{{ base }}recordings/reste" style="margin-top:10px"
+        onsubmit="return confirm('{{ reste.ordner | length }} Rest(e) im Arbeitsordner endgültig löschen?')">
+    <input type="hidden" name="art" value="ordner">
+    <button class="danger klein">
+      🗑 {% if reste.ordner | length == 1 %}Rest löschen{% else %}Alle
+      {{ reste.ordner | length }} löschen{% endif %}
+      ({{ reste.ordner_bytes | groesse }})
+    </button>
+  </form>
+  {% endif %}
+
+  {% if reste.eintraege %}
+  <h3 style="margin-top:18px">Einträge ohne Datei</h3>
+  <p class="small">
+    Diese Aufnahmen stehen noch in der Liste, ihre Datei ist aber nicht mehr
+    im Zielordner — etwa über die Netzwerkfreigabe gelöscht. Entfernt wird
+    nur der Eintrag samt erkannter Titel.
+  </p>
+  <table>
+    <tr><th>Aufnahme</th><th>Erwartete Datei</th></tr>
+    {% for rest in reste.eintraege %}
+    <tr>
+      <td class="small">{{ rest.bezeichnung }}</td>
+      <td class="mono">{{ rest.datei }}</td>
+    </tr>
+    {% endfor %}
+  </table>
+  <form method="post" action="{{ base }}recordings/reste" style="margin-top:10px"
+        onsubmit="return confirm('{{ reste.eintraege | length }} Eintrag/Einträge entfernen? Die Dateien sind ohnehin weg.')">
+    <input type="hidden" name="art" value="eintraege">
+    <button class="danger klein">
+      🗑 {% if reste.eintraege | length == 1 %}Eintrag entfernen{% else %}Alle
+      {{ reste.eintraege | length }} Einträge entfernen{% endif %}
+    </button>
+  </form>
+  {% endif %}
+
+  {% endif %}
+</div>
+
+{% endblock %}
+
+{% block skript %}
+<script>
+// Auswahlhilfen. Sie kreuzen nur an - geloescht wird erst auf Knopfdruck,
+// und was dabei wirklich geht, entscheidet der Server noch einmal selbst.
+// Ohne Skript bleiben die Kaestchen und der Loeschknopf benutzbar; nur die
+// Hilfen und der Zaehler fehlen, sie sind deshalb erst hier sichtbar.
+(function () {
+  var formular = document.getElementById("aufraeumen");
+  if (!formular) { return; }
+
+  var kaesten = [].slice.call(document.querySelectorAll("input.waehlbar"));
+  var zaehler = document.getElementById("gewaehlt");
+  var knopf = document.getElementById("loeschknopf");
+
+  // Keine Groessensumme im Zaehler: diese Rechnung steht einzig in
+  // recorder.format_size, und eine zweite Fassung in JavaScript hat schon
+  // einmal falsche Werte angezeigt. Die Summe je Gruppe kommt vom Server,
+  // die freigewordene Menge meldet die Oberflaeche nach dem Loeschen.
+  function stand() {
+    var anzahl = kaesten.filter(function (k) { return k.checked; }).length;
+    zaehler.textContent = anzahl ? anzahl + " ausgewählt" : "nichts ausgewählt";
+    knopf.disabled = anzahl === 0;
+    return anzahl;
+  }
+
+  function ankreuzen(pruefung) {
+    kaesten.forEach(function (kasten) {
+      if (pruefung(kasten)) { kasten.checked = true; }
+    });
+    stand();
+  }
+
+  var hilfen = {
+    alle: function () { ankreuzen(function () { return true; }); },
+    keine: function () {
+      kaesten.forEach(function (k) { k.checked = false; });
+      stand();
+    },
+    alt: function () {
+      ankreuzen(function (k) { return parseInt(k.dataset.tage, 10) >= 30; });
+    },
+    cloud: function () {
+      ankreuzen(function (k) { return k.dataset.cloud === "done"; });
+    },
+    fehlt: function () {
+      ankreuzen(function (k) { return k.dataset.fehlt === "1"; });
+    }
+  };
+
+  document.querySelectorAll(".hilfen").forEach(function (teil) {
+    teil.hidden = false;
+  });
+
+  document.querySelectorAll("[data-hilfe]").forEach(function (schalter) {
+    schalter.addEventListener("click", function (ereignis) {
+      // In einem summary wuerde der Klick sonst die Gruppe zuklappen.
+      ereignis.preventDefault();
+      ereignis.stopPropagation();
+      var art = schalter.dataset.hilfe;
+      if (art === "gruppe") {
+        var ziel = schalter.dataset.ziel;
+        ankreuzen(function (k) { return k.dataset.gruppe === ziel; });
+      } else if (hilfen[art]) {
+        hilfen[art]();
+      }
+    });
+  });
+
+  kaesten.forEach(function (kasten) {
+    kasten.addEventListener("change", stand);
+  });
+
+  formular.addEventListener("submit", function (ereignis) {
+    var anzahl = stand();
+    if (!anzahl) {
+      ereignis.preventDefault();
+      return;
+    }
+    if (!confirm(anzahl + " Aufnahme(n) endgültig löschen?\n\n"
+                 + "Die Dateien im Zielordner werden dabei gelöscht. "
+                 + "Eine Kopie in der Cloud bleibt erhalten.")) {
+      ereignis.preventDefault();
+    }
+  });
+
+  stand();
+}());
+</script>
 {% endblock %}
