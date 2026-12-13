@@ -5,6 +5,8 @@ on:
     branches: ["**"]
   pull_request:
   workflow_dispatch:
+  # Von build.yaml aufgerufen: gebaut wird nur, was die Tests besteht.
+  workflow_call:
 
 jobs:
   tests:
@@ -24,6 +26,9 @@ jobs:
 
       - name: Phase 1 - Sender, Codec, Endzeit, Bibliothek
         run: python tests/test_phase1.py
+
+      - name: Phase 2 - Cloud-Kopie und Aufraeumen
+        run: python tests/test_phase2.py
 
       - name: Phase 3 - Titelerkennung
         run: python tests/test_phase3.py

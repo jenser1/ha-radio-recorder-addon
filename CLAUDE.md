@@ -13,7 +13,7 @@ Home-Assistant-Add-on, das Internetradio zeitgesteuert mit FFmpeg
 aufzeichnet. Oberfläche über Ingress, Flask, SQLite.
 
 * Repository: https://github.com/jenser1/ha-radio-recorder-addon
-* Aktuelle Fassung: **0.10.0**, Schema-Stand der Datenbank: **7**
+* Aktuelle Fassung: **0.10.2**, Schema-Stand der Datenbank: **7**
 
 ## Aufbau
 
@@ -50,7 +50,7 @@ legacy/                      alte Fassung, nicht mehr aktiv
 python tests/test_phase0.py && python tests/test_phase1.py && python tests/test_phase2.py && python tests/test_phase3.py
 ```
 
-424 Prüfungen (83 + 105 + 135 + 101). **Immer alle vier laufen lassen**,
+431 Prüfungen (90 + 105 + 135 + 101). **Immer alle vier laufen lassen**,
 auch bei kleinen Änderungen — der Recorder hängt an allem.
 
 ffmpeg, ffprobe und rclone werden durch `tests/fake_ffmpeg.py`,
@@ -137,7 +137,17 @@ die Option `work_dir` lässt sich das umdrehen.
 
 **Updates laufen über `version:` in `config.yaml`.** GitHub-Releases spielen
 keine Rolle. Jeder Push nach `main` mit erhöhter Nummer ist bereits die
-Veröffentlichung. Tags werden zusätzlich gesetzt, rein für Menschen.
+Veröffentlichung.
+
+**Seit 0.10.2 zieht HA fertige Images** (`image:` in `config.yaml`,
+`ghcr.io/jenser1/{arch}-radio_recorder:<version>`). Gebaut werden sie von
+`.github/workflows/build.yaml`, ausgelöst durch den Tag `v<version>`, nach
+bestandenen Rauchtests; Tag und `version:` müssen übereinstimmen, sonst
+bricht der Lauf ab. Daraus folgt die **Reihenfolge**: erst den Tag pushen,
+den Lauf abwarten, dann `main`. Andersherum bietet HA das Update an, bevor
+das Image existiert, und die Installation scheitert. Der Tag ist damit
+nicht mehr nur für Menschen. Das Grundimage im `Dockerfile` ist fest
+eingetragen und wird von Hand angehoben.
 
 ## Stand der Phasen
 

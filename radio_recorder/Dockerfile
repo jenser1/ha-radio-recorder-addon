@@ -1,4 +1,7 @@
-FROM ghcr.io/home-assistant/base:latest
+# Feste Fassung statt :latest, damit derselbe Tag immer dasselbe Image
+# ergibt. Das Abbild enthaelt amd64 und arm64. Anheben von Hand, Liste:
+# https://github.com/home-assistant/docker-base/pkgs/container/base
+FROM ghcr.io/home-assistant/base:3.24-2026.11.1
 
 RUN apk add --no-cache ffmpeg python3 py3-pip tzdata rclone
 

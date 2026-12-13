@@ -4,6 +4,23 @@ Alle nennenswerten Änderungen an diesem Add-on.
 Die Versionsnummer in `config.yaml` steuert, wann Home Assistant ein
 Update anbietet - eigene GitHub-Releases braucht es dafür nicht.
 
+## Version 0.10.2
+
+- **Helles und dunkles Design.** Oben rechts gibt es die Wahl
+  „Automatisch (wie Home Assistant)“, „Hell“ oder „Dunkel“. Sie bleibt im
+  Browser gespeichert. „Automatisch“ übernimmt die Farben des in Home
+  Assistant eingestellten Themes und folgt einem Wechsel sofort; außerhalb
+  von Home Assistant gilt die Einstellung des Betriebssystems.
+
+- **Fertige Images statt Bau auf dem eigenen Rechner.** Das Add-on wird
+  jetzt vorab auf GitHub gebaut und als Image von ghcr.io geladen, für
+  amd64 und aarch64. Installation und Update gehen dadurch deutlich
+  schneller, gerade auf kleinen Rechnern wie dem Raspberry Pi. Am
+  Verhalten des Add-ons ändert sich nichts.
+
+- Das Grundimage ist auf eine feste Fassung gesetzt statt auf „latest":
+  dieselbe Versionsnummer ergibt so immer dasselbe Image.
+
 ## Version 0.10.0
 
 - **Aufräumen von Hand.** Die Bibliothek hat jetzt Kästchen: mehrere

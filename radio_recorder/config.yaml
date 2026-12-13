@@ -1,8 +1,12 @@
 name: "Radio Recorder"
-version: "0.10.0"
+version: "0.10.2"
 slug: "radio_recorder"
 description: "Internetradio zeitgesteuert mit FFmpeg aufzeichnen"
 url: "https://github.com/jenser1/ha-radio-recorder-addon"
+# Fertiges Image statt Bau auf dem HA-Rechner. Der Supervisor setzt {arch}
+# ein und fragt nach dem Tag = version oben; gebaut wird es von
+# .github/workflows/build.yaml beim Versions-Tag.
+image: "ghcr.io/jenser1/{arch}-radio_recorder"
 arch:
   - amd64
   - aarch64
