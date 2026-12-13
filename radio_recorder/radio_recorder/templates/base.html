@@ -5,11 +5,165 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Radio Recorder</title>
 <link rel="icon" type="image/png" href="{{ base }}static/icon.png">
+<meta name="color-scheme" content="dark light">
+<script>
+/* Design: "auto" (wie Home Assistant), "hell" oder "dunkel".
+   Steht im <head>, damit die Seite nicht erst im falschen Design aufblitzt.
+
+   Die Oberflaeche laeuft ueber Ingress in einem iframe derselben Herkunft wie
+   HA. HA legt die Farben des aktiven Themes als CSS-Variablen auf das
+   <html>-Element seines Fensters; die lassen sich von hier aus lesen. Ohne
+   Zugriff (Aufruf ausserhalb von HA, andere Herkunft) gilt die Einstellung
+   des Betriebssystems. */
+(function () {
+  var SCHLUESSEL = "rr-design";
+  var wurzel = document.documentElement;
+  /* Unsere Variable <- die von HA. Mehrere Namen: Themes setzen nicht alle. */
+  var UEBERNAHME = {
+    "--bg":        ["--primary-background-color"],
+    "--card":      ["--ha-card-background", "--card-background-color"],
+    "--sunk":      ["--secondary-background-color"],
+    "--line":      ["--divider-color"],
+    "--text":      ["--primary-text-color"],
+    "--muted":     ["--secondary-text-color"],
+    "--accent":    ["--primary-color"],
+    "--on-accent": ["--text-primary-color"],
+    "--danger":    ["--error-color"],
+    "--ok":        ["--success-color"],
+    "--warn":      ["--warning-color"]
+  };
+
+  function wahl() {
+    try {
+      var w = localStorage.getItem(SCHLUESSEL);
+      if (w === "hell" || w === "dunkel") return w;
+    } catch (e) { /* localStorage gesperrt: dann eben automatisch */ }
+    return "auto";
+  }
+
+  function haWurzel() {
+    try {
+      if (window.parent && window.parent !== window) {
+        return window.parent.document.documentElement;   /* wirft bei fremder Herkunft */
+      }
+    } catch (e) { /* kein Zugriff */ }
+    return null;
+  }
+
+  /* Hell oder dunkel aus der Helligkeit der Hintergrundfarbe - verlaesslicher
+     als ein Merkmal von HA, und Themes wie Lumina kennen ohnehin nur einen
+     Modus. */
+  function istDunkel(farbe) {
+    var probe = document.createElement("span");
+    probe.style.color = farbe;
+    probe.style.display = "none";
+    document.documentElement.appendChild(probe);
+    var m = getComputedStyle(probe).color.match(/[\d.]+/g);
+    probe.remove();
+    if (!m || m.length < 3) return null;
+    if (m.length > 3 && parseFloat(m[3]) < 0.5) return null;   /* durchsichtig */
+    var hell = 0.2126 * m[0] + 0.7152 * m[1] + 0.0722 * m[2];
+    return hell < 128;
+  }
+
+  function haFarben() {
+    var ha = haWurzel();
+    if (!ha) return null;
+    var stil = window.parent.getComputedStyle(ha);
+    var farben = {};
+    for (var unsere in UEBERNAHME) {
+      var namen = UEBERNAHME[unsere];
+      for (var i = 0; i < namen.length; i++) {
+        var wert = stil.getPropertyValue(namen[i]).trim();
+        if (wert) { farben[unsere] = wert; break; }
+      }
+    }
+    if (!farben["--bg"]) return null;   /* kein HA-Fenster oder ohne Theme */
+    return farben;
+  }
+
+  function anwenden() {
+    var w = wahl();
+    for (var unsere in UEBERNAHME) wurzel.style.removeProperty(unsere);
+    var dunkel;
+    var quelle = "eigen";
+    if (w === "auto") {
+      var farben = haFarben();
+      var ausHa = farben ? istDunkel(farben["--bg"]) : null;
+      if (ausHa !== null) {
+        dunkel = ausHa;
+        for (var v in farben) wurzel.style.setProperty(v, farben[v]);
+        quelle = "ha";
+      } else {
+        dunkel = !(window.matchMedia &&
+                   window.matchMedia("(prefers-color-scheme: light)").matches);
+        quelle = "system";
+      }
+    } else {
+      dunkel = (w === "dunkel");
+    }
+    wurzel.setAttribute("data-design", dunkel ? "dunkel" : "hell");
+    wurzel.setAttribute("data-design-quelle", quelle);
+    var auswahl = document.getElementById("design-wahl");
+    if (auswahl) auswahl.value = w;
+  }
+
+  window.rrDesign = {
+    setzen: function (w) {
+      try {
+        if (w === "auto") localStorage.removeItem(SCHLUESSEL);
+        else localStorage.setItem(SCHLUESSEL, w);
+      } catch (e) { /* ohne Speicher gilt die Wahl nur bis zum Neuladen */ }
+      anwenden();
+    },
+    anwenden: anwenden
+  };
+
+  anwenden();
+
+  /* Auf Wechsel reagieren: Theme in HA (aendert Stil/Klasse an dessen
+     <html>), Systemeinstellung, und die Wahl in einem anderen Tab. */
+  var ha = haWurzel();
+  if (ha && window.MutationObserver) {
+    new MutationObserver(anwenden).observe(ha, {
+      attributes: true, attributeFilter: ["style", "class"]
+    });
+  }
+  if (window.matchMedia) {
+    var mq = window.matchMedia("(prefers-color-scheme: light)");
+    if (mq.addEventListener) mq.addEventListener("change", anwenden);
+    else if (mq.addListener) mq.addListener(anwenden);
+  }
+  window.addEventListener("storage", function (e) {
+    if (e.key === SCHLUESSEL) anwenden();
+  });
+  document.addEventListener("DOMContentLoaded", anwenden);
+})();
+</script>
 <style>
+/* Farben nur ueber diese Variablen. Dunkel ist die Vorgabe, damit die Seite
+   auch ohne JavaScript so aussieht wie bisher. Im Modus "Automatisch"
+   ueberschreibt das Skript oben die Grundfarben mit denen von HA; die
+   abgeleiteten (Felder, Meldungen, Schatten) kommen weiter von hier. */
 :root{
+  color-scheme:dark;
   --bg:#111827; --card:#1f2937; --sunk:#0f172a; --line:#374151;
-  --text:#f3f4f6; --muted:#9ca3af; --accent:#2563eb; --danger:#b91c1c;
-  --ok:#15803d; --warn:#b45309;
+  --text:#f3f4f6; --muted:#9ca3af; --accent:#2563eb; --on-accent:#fff;
+  --danger:#b91c1c; --ok:#15803d; --warn:#b45309;
+  --field:var(--bg); --field-line:#4b5563; --badge-grau:#374151;
+  --flash-error:#7f1d1d; --flash-ok:#14532d; --flash-text:#f3f4f6;
+  --err-text:#fca5a5; --shadow:0 4px 16px #0004;
+  --audio-filter:invert(.92) hue-rotate(180deg);
+}
+:root[data-design="hell"]{
+  color-scheme:light;
+  --bg:#f3f4f6; --card:#fff; --sunk:#f1f5f9; --line:#e5e7eb;
+  --text:#111827; --muted:#4b5563; --accent:#2563eb; --on-accent:#fff;
+  --danger:#b91c1c; --ok:#15803d; --warn:#b45309;
+  --field:#fff; --field-line:#cbd5e1; --badge-grau:#e5e7eb;
+  --flash-error:#fee2e2; --flash-ok:#dcfce7; --flash-text:#111827;
+  --err-text:#b91c1c; --shadow:0 2px 10px #0001;
+  --audio-filter:none;
 }
 *{box-sizing:border-box}
 /* "hidden" ist nur eine Browser-Vorgabe von display:none und wird sonst von
@@ -19,19 +173,22 @@ body{font-family:system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
   background:var(--bg);color:var(--text);margin:0;padding:20px;line-height:1.5}
 .wrap{max-width:980px;margin:auto}
 .card{background:var(--card);border-radius:14px;padding:18px;margin-bottom:16px;
-  box-shadow:0 4px 16px #0004}
+  box-shadow:var(--shadow)}
 h1,h2,h3{margin-top:0}
 h1{font-size:1.6rem;margin-bottom:12px;display:flex;align-items:center;gap:10px}
 h1 img{flex:none}
 h2{font-size:1.15rem}
 h3{font-size:1rem;color:var(--muted)}
-input,select,button,textarea{font:inherit;border-radius:9px;border:1px solid #4b5563;
-  padding:10px;background:var(--bg);color:#fff;width:100%}
+input,select,button,textarea{font:inherit;border-radius:9px;
+  border:1px solid var(--field-line);padding:10px;background:var(--field);
+  color:var(--text);width:100%}
 textarea{resize:vertical;min-height:70px}
-button{cursor:pointer;background:var(--accent);border:0;width:auto}
+button{cursor:pointer;background:var(--accent);color:var(--on-accent);border:0;
+  width:auto}
 button:hover{filter:brightness(1.12)}
-button.danger{background:var(--danger)}
-button.ghost{background:transparent;border:1px solid #4b5563}
+button.danger{background:var(--danger);color:#fff}
+button.ghost{background:transparent;color:var(--text);
+  border:1px solid var(--field-line)}
 button.klein{padding:6px 10px;font-size:.85rem}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
 .small{font-size:.87rem;color:var(--muted)}
@@ -45,28 +202,36 @@ label{display:block;margin-bottom:5px;font-size:.9rem;color:var(--muted)}
 .weekdays label{display:inline-flex;align-items:center;gap:5px;margin-right:12px;
   color:var(--text);font-size:1rem}
 .weekdays input{width:auto}
+/* Farbige Abzeichen tragen immer weisse Schrift - die Hintergruende sind in
+   beiden Designs kraeftig. */
 .badge{display:inline-block;padding:2px 9px;border-radius:999px;font-size:.78rem;
-  white-space:nowrap}
+  white-space:nowrap;color:#fff}
 .badge.completed{background:var(--ok)}
 .badge.failed{background:var(--danger)}
 .badge.cancelled{background:var(--warn)}
-.badge.grau{background:#374151;color:var(--muted)}
+.badge.grau{background:var(--badge-grau);color:var(--muted)}
 .badge.cloud-done{background:var(--ok)}
 .badge.cloud-failed{background:var(--danger)}
 .badge.cloud-queued,.badge.cloud-uploading{background:var(--accent)}
-.flash{padding:11px 14px;border-radius:10px;margin-bottom:12px}
-.flash.error{background:#7f1d1d}
-.flash.ok{background:#14532d}
-.err{color:#fca5a5;font-size:.85rem;word-break:break-word}
+.flash{padding:11px 14px;border-radius:10px;margin-bottom:12px;
+  color:var(--flash-text)}
+.flash.error{background:var(--flash-error);border-left:4px solid var(--danger)}
+.flash.ok{background:var(--flash-ok);border-left:4px solid var(--ok)}
+.err{color:var(--err-text);font-size:.85rem;word-break:break-word}
 .row{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
 .mono{font-family:ui-monospace,SFMono-Regular,Consolas,monospace;font-size:.83rem;
   color:var(--muted);word-break:break-all}
 nav{display:flex;gap:6px;margin-bottom:18px;flex-wrap:wrap}
 nav a{padding:8px 15px;border-radius:9px;text-decoration:none;color:var(--muted);
   background:var(--card)}
-nav a.aktiv{background:var(--accent);color:#fff}
+nav a.aktiv{background:var(--accent);color:var(--on-accent)}
 nav a:hover{filter:brightness(1.15)}
-audio{width:100%;margin-top:8px;filter:invert(.92) hue-rotate(180deg)}
+/* Designwahl rechts in der Leiste, schmal statt spaltenbreit */
+nav .design{margin-left:auto;display:flex;align-items:center;gap:6px;
+  font-size:.85rem;color:var(--muted)}
+nav .design label{margin:0;font-size:.85rem}
+nav .design select{width:auto;padding:6px 8px;font-size:.85rem}
+audio{width:100%;margin-top:8px;filter:var(--audio-filter)}
 /* Aufraeumen: Filter, Auswahl, Gruppen */
 .filter{background:var(--sunk);border-radius:10px;padding:12px;margin:10px 0}
 .filter label{margin-bottom:3px}
@@ -99,6 +264,14 @@ footer{color:var(--muted);font-size:.82rem;text-align:center;padding:10px 0 30px
   <a href="{{ base }}" class="{{ 'aktiv' if seite == 'aufnahme' }}">Aufnahme</a>
   <a href="{{ base }}stations" class="{{ 'aktiv' if seite == 'sender' }}">Sender</a>
   <a href="{{ base }}recordings" class="{{ 'aktiv' if seite == 'bibliothek' }}">Bibliothek</a>
+  <span class="design">
+    <label for="design-wahl">Design</label>
+    <select id="design-wahl" onchange="rrDesign.setzen(this.value)">
+      <option value="auto">Automatisch (wie Home Assistant)</option>
+      <option value="hell">Hell</option>
+      <option value="dunkel">Dunkel</option>
+    </select>
+  </span>
 </nav>
 
 {% with messages = get_flashed_messages(with_categories=true) %}

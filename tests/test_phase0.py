@@ -302,9 +302,34 @@ pruefe("Radio Recorder" in seite, "Ueberschrift vorhanden")
 pruefe("Alter Zeitplan" in seite, "Uebernommener Zeitplan wird angezeigt")
 pruefe("Europe/Berlin" in seite, "Zeitzone wird angezeigt")
 
+# Hell/Dunkel: Wahl in der Leiste, beide Variablensaetze, HA-Uebernahme.
+pruefe('id="design-wahl"' in seite and 'value="auto"' in seite
+       and 'value="hell"' in seite and 'value="dunkel"' in seite,
+       "Designwahl Automatisch/Hell/Dunkel ist vorhanden")
+pruefe(':root[data-design="hell"]{' in seite,
+       "Helles Design ist als Variablensatz hinterlegt")
+pruefe("localStorage" in seite and "rr-design" in seite,
+       "Designwahl wird im Browser gespeichert")
+pruefe("--primary-background-color" in seite and "prefers-color-scheme" in seite,
+       "Automatisch liest HA-Farben, sonst die Systemeinstellung")
+pruefe("[hidden]{display:none !important}" in seite,
+       "[hidden] bleibt gegen eigene display-Angaben abgesichert")
+# Farben nur ueber Variablen: ausserhalb der beiden Saetze darf ausser Weiss
+# (Schrift auf kraeftigen Flaechen) keine feste Farbe stehen - sonst bleibt
+# sie im anderen Design stehen und wird unlesbar.
+import re                                                    # noqa: E402
+stil = seite.split("<style>", 1)[1].split("</style>", 1)[0]
+regeln = re.sub(r":root(\[data-design=\"hell\"\])?\{[^}]*\}", "", stil)
+feste = sorted(set(re.findall(r"#[0-9a-fA-F]{3,8}\b", regeln)) - {"#fff"})
+pruefe(not feste, "Keine festen Farben ausserhalb der Design-Variablen",
+       f"-> {feste}")
+
 bibliothek = client.get("/recordings").get_data(as_text=True)
 pruefe("fehlgeschlagen" in bibliothek,
        "Fehlgeschlagene Aufnahme wird in der Bibliothek angezeigt")
+sender_seite = client.get("/stations").get_data(as_text=True)
+pruefe('id="design-wahl"' in bibliothek and 'id="design-wahl"' in sender_seite,
+       "Designwahl auch in Bibliothek und Senderliste")
 
 symbol = client.get("/static/icon.png")
 pruefe(symbol.status_code == 200
