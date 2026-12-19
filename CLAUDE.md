@@ -50,7 +50,7 @@ legacy/                      alte Fassung, nicht mehr aktiv
 python tests/test_phase0.py && python tests/test_phase1.py && python tests/test_phase2.py && python tests/test_phase3.py
 ```
 
-431 Prüfungen (90 + 105 + 135 + 101). **Immer alle vier laufen lassen**,
+434 Prüfungen (93 + 105 + 135 + 101). **Immer alle vier laufen lassen**,
 auch bei kleinen Änderungen — der Recorder hängt an allem.
 
 ffmpeg, ffprobe und rclone werden durch `tests/fake_ffmpeg.py`,
@@ -148,6 +148,16 @@ den Lauf abwarten, dann `main`. Andersherum bietet HA das Update an, bevor
 das Image existiert, und die Installation scheitert. Der Tag ist damit
 nicht mehr nur für Menschen. Das Grundimage im `Dockerfile` ist fest
 eingetragen und wird von Hand angehoben.
+
+**Download-Zahlen zählen wir selbst.** GitHub gibt sie für ghcr.io über
+keine Schnittstelle heraus. `.github/workflows/downloads.yaml` liest sie
+täglich mit `.github/scripts/downloads.py` von den Paketseiten und legt je
+Paket eine JSON-Datei im Zweig `badges` ab; die Abzeichen in der README
+lesen von dort. Der fremde Dienst backage, der vorher dafür eingetragen
+war, hatte das Konto nie erfasst — die Abzeichen zeigten „resource not
+found". Ein neues Paket muss im Workflow **und** in der README stehen, der
+Rauchtest prüft beides. Findet das Skript die Zahl nicht, bricht es ab,
+statt 0 zu schreiben.
 
 ## Stand der Phasen
 

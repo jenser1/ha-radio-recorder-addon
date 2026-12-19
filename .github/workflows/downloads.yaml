@@ -1,0 +1,63 @@
+name: Download-Zahlen
+
+# Liest einmal am Tag die Download-Zahlen der Images von den Paketseiten und
+# legt sie im Zweig "badges" ab. Die Abzeichen in der README lesen sie von
+# dort ueber shields.io.
+#
+# Eigener Zweig statt main: sonst gaebe es bei jeder neuen Zahl einen Commit
+# auf main. tests.yml nimmt den Zweig ausdruecklich aus: dort liegen keine
+# Tests. Pushes dieses Laufs (GITHUB_TOKEN) loesen zwar ohnehin nichts aus,
+# ein Push von Hand aber schon - und der waere sonst rot.
+
+on:
+  schedule:
+    - cron: "17 4 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# Zwei Laeufe gleichzeitig wuerden sich beim Push in die Quere kommen.
+concurrency:
+  group: download-zahlen
+
+jobs:
+  zaehlen:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      # Beim ersten Lauf gibt es den Zweig noch nicht; dann entsteht er ohne
+      # Vorgeschichte, damit er keinen Code von main mitschleppt.
+      - name: Zweig badges bereitstellen
+        run: |
+          if git fetch --depth=1 origin badges; then
+            git worktree add -B badges zahlen FETCH_HEAD
+          else
+            git worktree add --detach zahlen
+            cd zahlen
+            git checkout --orphan badges
+            git rm -rf --quiet .
+          fi
+
+      - name: Zahlen lesen
+        run: python .github/scripts/downloads.py zahlen amd64-radio_recorder aarch64-radio_recorder
+
+      # Nur bei geaenderter Zahl ein Commit - die meisten Tage bleibt alles
+      # gleich.
+      - name: Ablegen
+        working-directory: zahlen
+        run: |
+          git add -A
+          if git diff --cached --quiet; then
+            echo "Keine Aenderung."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit --quiet -m "Download-Zahlen $(date -u +%Y-%m-%d)"
+          git push origin badges

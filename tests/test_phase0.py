@@ -88,6 +88,38 @@ pruefe(clip.is_file() and "docs/kurzclip.mp4" in readme,
        "Kurzclip liegt im Repo und ist in der README verlinkt",
        f"-> Datei: {clip.is_file()}, Verweis: {'docs/kurzclip.mp4' in readme}")
 
+# Download-Abzeichen: die Zahl liest .github/scripts/downloads.py von der
+# Paketseite. Ein fremder Dienst (backage) hatte das Konto nie erfasst, die
+# Abzeichen zeigten "resource not found".
+import importlib.util                                           # noqa: E402
+_spec = importlib.util.spec_from_file_location(
+    "downloads", REPO / ".github" / "scripts" / "downloads.py")
+downloads = importlib.util.module_from_spec(_spec)
+_spec.loader.exec_module(downloads)
+_seite = ('<span class="issues">Issues</span>\n<h3 title="7">7</h3>\n'
+          '<span class="d-block color-fg-muted text-small tmp-mb-1">'
+          'Total downloads</span>\n            <h3 title="1,234">1.2k</h3>')
+pruefe(downloads.lies_downloads(_seite) == 1234,
+       "Download-Zahl kommt vollstaendig aus dem title, nicht aus '1.2k'",
+       f"-> {downloads.lies_downloads(_seite)}")
+try:
+    downloads.lies_downloads('<span>Issues</span><h3 title="7">7</h3>')
+    _ohne = "keine Ausnahme"
+except ValueError:
+    _ohne = "abgelehnt"
+pruefe(_ohne == "abgelehnt",
+       "Seite ohne Download-Zahl wird abgelehnt, nicht als 0 gewertet",
+       f"-> {_ohne}")
+_ablauf = (REPO / ".github" / "workflows" / "downloads.yaml").read_text(
+    encoding="utf-8")
+_fehlt = [
+    paket for paket in ("amd64-radio_recorder", "aarch64-radio_recorder")
+    if paket not in _ablauf
+    or f"%2Fbadges%2F{paket}.json" not in readme]
+pruefe(not _fehlt,
+       "Jedes Download-Abzeichen liest eine Datei, die der Workflow schreibt",
+       f"-> {_fehlt}")
+
 shebang = (PROJECT / "run.sh").read_bytes().split(b"\n")[0]
 pruefe(shebang == b"#!/usr/bin/with-contenv bashio",
        "Shebang von run.sh ist unversehrt", f"-> {shebang!r}")

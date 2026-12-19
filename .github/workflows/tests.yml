@@ -2,7 +2,8 @@ name: Rauchtests
 
 on:
   push:
-    branches: ["**"]
+    # "badges" haelt nur die Download-Zahlen (downloads.yaml), keinen Code.
+    branches: ["**", "!badges"]
   pull_request:
   workflow_dispatch:
   # Von build.yaml aufgerufen: gebaut wird nur, was die Tests besteht.

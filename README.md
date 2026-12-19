@@ -10,8 +10,8 @@ Zeitplan, bis zu 24 Stunden am Stück.
 </p>
 
 ![Version](https://img.shields.io/badge/Version-0.10.2-blue)
-[![Downloads amd64](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fipitio.github.io%2Fbackage%2Fjenser1%2Fha-radio-recorder-addon%2Famd64-radio_recorder.json&query=%24.downloads&label=Downloads%20amd64&logo=github)](https://github.com/jenser1/ha-radio-recorder-addon/pkgs/container/amd64-radio_recorder)
-[![Downloads aarch64](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fipitio.github.io%2Fbackage%2Fjenser1%2Fha-radio-recorder-addon%2Faarch64-radio_recorder.json&query=%24.downloads&label=Downloads%20aarch64&logo=github)](https://github.com/jenser1/ha-radio-recorder-addon/pkgs/container/aarch64-radio_recorder)
+[![Downloads amd64](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjenser1%2Fha-radio-recorder-addon%2Fbadges%2Famd64-radio_recorder.json&query=%24.downloads&label=Downloads%20amd64&logo=github)](https://github.com/jenser1/ha-radio-recorder-addon/pkgs/container/amd64-radio_recorder)
+[![Downloads aarch64](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjenser1%2Fha-radio-recorder-addon%2Fbadges%2Faarch64-radio_recorder.json&query=%24.downloads&label=Downloads%20aarch64&logo=github)](https://github.com/jenser1/ha-radio-recorder-addon/pkgs/container/aarch64-radio_recorder)
 ![Lizenz](https://img.shields.io/badge/Lizenz-MIT-green)
 [![Erstellt mit Claude Code](https://img.shields.io/badge/Erstellt%20mit-Claude%20Code-d97757)](https://claude.com/claude-code)
 
