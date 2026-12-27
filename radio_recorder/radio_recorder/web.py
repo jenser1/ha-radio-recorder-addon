@@ -1,6 +1,7 @@
 """Weboberflaeche des Add-ons (laeuft hinter dem Home-Assistant-Ingress)."""
 
 import os
+from datetime import date, datetime
 from urllib.parse import urlencode
 
 from flask import (Flask, abort, flash, jsonify, redirect, render_template,
@@ -80,24 +81,50 @@ def create_app():
             job["weekday_text"] = ", ".join(
                 scheduler.WEEKDAY_LABELS.get(d, d) for d in job["weekdays"])
             job["next_run"] = format_next_run(upcoming.get(job["id"]))
+            job["vorbei"] = scheduler.vorbei(job)
+            if job["datum"]:
+                job["weekday_text"] = "einmalig"
+                job["datum_text"] = format_datum(job["datum"])
 
         return render_template(
             "index.html",
             seite="aufnahme",
             stations=stations,
             jobs=jobs,
+            heute=zeit.jetzt().date().isoformat(),
             active=recorder.active(),
             speicher=storage_info(),
             cloud=cloud.uebersicht(),
         )
 
     @app.route("/start", methods=["POST"])
-    def manual_start():
+    def neue_aufnahme():
+        # Ein Formular fuer alles. Entschieden wird hier und nicht im
+        # Browser: mit Haken ein Zeitplan, mit Startzeit eine einmalige
+        # Aufnahme, sonst geht es sofort los.
+        if request.form.get("wiederholen") == "1":
+            return _zeitplan_anlegen(einmalig=False)
+        if request.form.get("start_time", "").strip():
+            return _zeitplan_anlegen(einmalig=True)
         try:
+            # Ohne Startzeit ergeben diese Angaben keinen Sinn. Stillschweigend
+            # sofort zu starten waere das Gegenteil des Gewollten.
+            if (request.form.get("datum", "").strip()
+                    or _number("lead_in", 0, 60, "Vorlauf")):
+                raise ValueError("Fuer Datum und Vorlauf bitte auch eine "
+                                 "Startzeit angeben.")
+            if request.form.get("modus") == "endzeit":
+                jetzt = zeit.jetzt()
+                ende = zeit.wandzeitpunkt(
+                    jetzt, *scheduler.parse_start_time(_endzeit_from_form()))
+                duration = max(1, zeit.minuten_zwischen(jetzt, ende))
+            else:
+                duration = _duration_from_form()
             recorder.start(
                 station_key=request.form.get("station", ""),
-                duration_minutes=_duration_from_form(),
-                label=request.form.get("label", "").strip() or "Manuell",
+                duration_minutes=_mit_lauf(
+                    duration, _number("lead_out", 0, 60, "Nachlauf")),
+                label=request.form.get("name", "").strip() or "Manuell",
             )
         except ValueError as err:
             flash(str(err), "error")
@@ -113,8 +140,13 @@ def create_app():
 
     @app.route("/schedule/add", methods=["POST"])
     def add_schedule():
+        return _zeitplan_anlegen(einmalig=False)
+
+    def _zeitplan_anlegen(einmalig):
         try:
             name = request.form.get("name", "").strip()
+            if not name and einmalig:
+                name = "Einmalig"
             if not name:
                 raise ValueError("Bitte einen Namen vergeben.")
 
@@ -124,22 +156,23 @@ def create_app():
 
             start_time = request.form.get("start_time", "")
             scheduler.parse_start_time(start_time)
-            weekdays = scheduler.validate_weekdays(request.form.getlist("weekday"))
+            weekdays, datum = [], None
+            if einmalig:
+                datum = _datum_from_form(start_time)
+            else:
+                weekdays = scheduler.validate_weekdays(
+                    request.form.getlist("weekday"))
 
             end_time = None
             if request.form.get("modus") == "endzeit":
-                end_time = (request.form.get("end_time") or "").strip()
-                if not end_time:
-                    raise ValueError("Bitte eine Endzeit angeben.")
+                end_time = _endzeit_from_form()
                 duration = scheduler.duration_from_end(start_time, end_time)
             else:
                 duration = _duration_from_form()
 
             lead_in = _number("lead_in", 0, 60, "Vorlauf")
             lead_out = _number("lead_out", 0, 60, "Nachlauf")
-            if duration + lead_in + lead_out > config.MAX_DURATION_MINUTES:
-                raise ValueError(
-                    "Dauer samt Vor- und Nachlauf ueberschreitet 24 Stunden.")
+            _mit_lauf(duration, lead_in + lead_out)
 
             job_id = db.add_job(
                 name=name, station=station, start_time=start_time,
@@ -147,9 +180,14 @@ def create_app():
                 end_time=end_time, lead_in_minutes=lead_in,
                 lead_out_minutes=lead_out,
                 cloud_auto=request.form.get("cloud_auto") == "1",
+                datum=datum,
             )
             scheduler.schedule(db.get_job(job_id))
-            flash(f"Zeitplan {name!r} gespeichert.", "ok")
+            if einmalig:
+                flash(f"{name!r} vorgemerkt fuer {format_datum(datum)}, "
+                      f"{start_time} Uhr.", "ok")
+            else:
+                flash(f"Zeitplan {name!r} gespeichert.", "ok")
         except ValueError as err:
             flash(str(err), "error")
         return redirect(_ingress_base())
@@ -171,6 +209,7 @@ def create_app():
                 try:
                     scheduler.schedule(db.get_job(job_id))
                 except ValueError as err:
+                    db.set_job_enabled(job_id, False)
                     flash(str(err), "error")
             else:
                 scheduler.unschedule(job_id)
@@ -582,6 +621,39 @@ def _duration_from_form():
     return duration
 
 
+def _endzeit_from_form():
+    end_time = (request.form.get("end_time") or "").strip()
+    if not end_time:
+        raise ValueError("Bitte eine Endzeit angeben.")
+    return end_time
+
+
+def _mit_lauf(duration, lauf):
+    if duration + lauf > config.MAX_DURATION_MINUTES:
+        raise ValueError(
+            "Dauer samt Vor- und Nachlauf ueberschreitet 24 Stunden.")
+    return duration + lauf
+
+
+def _datum_from_form(start_time):
+    """Tag einer einmaligen Aufnahme als JJJJ-MM-TT.
+
+    Ohne Angabe ist das naechste Mal gemeint, dass die Uhr die Startzeit
+    zeigt - also heute oder, wenn sie schon vorbei ist, morgen.
+    """
+    stunde, minute = scheduler.parse_start_time(start_time)
+    raw = (request.form.get("datum") or "").strip()
+    if not raw:
+        return zeit.wandzeitpunkt(zeit.jetzt(), stunde, minute).date().isoformat()
+    try:
+        tag = datetime.strptime(raw, "%Y-%m-%d")
+    except ValueError:
+        raise ValueError(f"Ungueltiges Datum: {raw!r}") from None
+    if zeit.sekunden_bis(tag.replace(hour=stunde, minute=minute)) <= 0:
+        raise ValueError("Dieser Zeitpunkt ist schon vorbei.")
+    return tag.date().isoformat()
+
+
 def _lead_text(job):
     teile = []
     if job.get("lead_in_minutes"):
@@ -705,6 +777,12 @@ def format_next_run(moment):
         return "-"
     tag = scheduler.WEEKDAYS[moment.weekday()][1]
     return f"{tag} {moment.strftime('%d.%m. %H:%M')}"
+
+
+def format_datum(datum):
+    """JJJJ-MM-TT als "Sa 02.01.2027"."""
+    tag = date.fromisoformat(datum)
+    return f"{scheduler.WEEKDAYS[tag.weekday()][1]} {tag.strftime('%d.%m.%Y')}"
 
 
 def format_duration(minutes):

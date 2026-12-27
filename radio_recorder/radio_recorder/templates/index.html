@@ -2,37 +2,113 @@
 {% block inhalt %}
 
 <div class="card">
-  <h2>Manuelle Aufnahme</h2>
+  <h2>Neue Aufnahme</h2>
   {% if stations %}
-  <form method="post" action="{{ base }}start">
+  <form method="post" action="{{ base }}start" id="aufnahme-form">
     <div class="grid">
       <div>
-        <label for="m-station">Sender</label>
-        <select id="m-station" name="station">
+        <label for="a-name">Name <span class="small" data-block="einmal">(optional)</span></label>
+        <input id="a-name" name="name" placeholder="z. B. Freitag Nacht">
+      </div>
+      <div>
+        <label for="a-station">Sender</label>
+        <select id="a-station" name="station">
           {% for st in stations %}<option value="{{ st.key }}">{{ st.name }}</option>{% endfor %}
         </select>
       </div>
       <div>
-        <label for="m-label">Bezeichnung <span class="small">(optional)</span></label>
-        <input id="m-label" name="label" placeholder="z. B. Clubnacht">
+        <label for="a-time">Startzeit</label>
+        <input id="a-time" type="time" name="start_time">
+        <span class="small" data-block="einmal">Leer lassen = sofort starten</span>
+      </div>
+      {# Ausgeblendete Gruppen sind zugleich disabled: sonst verhindert ein
+         unsichtbares Pflichtfeld das Absenden, ohne dass man sieht, warum. #}
+      <fieldset data-block="einmal">
+        <label for="a-datum">Datum</label>
+        <input id="a-datum" type="date" name="datum" min="{{ heute }}">
+        <span class="small">Leer lassen = nächstes Mal um diese Uhrzeit</span>
+      </fieldset>
+    </div>
+
+    <p class="row" style="margin:14px 0 6px">
+      <label class="row" style="margin:0">
+        <input type="radio" name="modus" value="dauer" checked style="width:auto">
+        <span style="color:var(--text)">Dauer angeben</span>
+      </label>
+      <label class="row" style="margin:0">
+        <input type="radio" name="modus" value="endzeit" style="width:auto">
+        <span style="color:var(--text)">Endzeit angeben</span>
+      </label>
+    </p>
+
+    <fieldset data-block="dauer">
+      <div class="grid">
+        <div>
+          <label for="a-hours">Stunden</label>
+          <input id="a-hours" type="number" min="0" max="24" name="hours" value="{{ default_hours }}">
+        </div>
+        <div>
+          <label for="a-minutes">Minuten</label>
+          <input id="a-minutes" type="number" min="0" max="59" name="minutes" value="{{ default_minutes }}">
+        </div>
+      </div>
+    </fieldset>
+
+    <fieldset data-block="endzeit" hidden disabled>
+      <div class="grid">
+        <div>
+          <label for="a-end">Endzeit</label>
+          <input id="a-end" type="time" name="end_time" required>
+          <span class="small">Liegt sie vor der Startzeit, wird bis zum
+            nächsten Tag aufgenommen.</span>
+        </div>
+      </div>
+    </fieldset>
+
+    <div class="grid" style="margin-top:12px">
+      <div>
+        <label for="a-lead-in">Vorlauf in Minuten</label>
+        <input id="a-lead-in" type="number" min="0" max="60" name="lead_in" value="0">
       </div>
       <div>
-        <label for="m-hours">Stunden</label>
-        <input id="m-hours" type="number" min="0" max="24" name="hours" value="{{ default_hours }}">
-      </div>
-      <div>
-        <label for="m-minutes">Minuten</label>
-        <input id="m-minutes" type="number" min="0" max="59" name="minutes" value="{{ default_minutes }}">
+        <label for="a-lead-out">Nachlauf in Minuten</label>
+        <input id="a-lead-out" type="number" min="0" max="60" name="lead_out" value="0">
       </div>
     </div>
-    <p><button type="submit">⏺ Aufnahme starten</button></p>
+    <p class="small" style="margin-top:4px">
+      Vor- und Nachlauf fangen ab, dass eine Sendung etwas früher beginnt oder
+      später endet als angekündigt.
+    </p>
+
+    <p class="weekdays">
+      <label><input type="checkbox" id="a-wiederholen" name="wiederholen" value="1">
+        🔁 Jede Woche wiederholen</label>
+    </p>
+    <fieldset class="weekdays" data-block="wiederholen" hidden disabled>
+      {% for key, label in weekdays %}
+      <label><input type="checkbox" name="weekday" value="{{ key }}">{{ label }}</label>
+      {% endfor %}
+    </fieldset>
+    {% if cloud.eingeschaltet %}
+    <fieldset class="weekdays" data-block="cloud" hidden disabled>
+      <label><input type="checkbox" name="cloud_auto" value="1"
+        {% if cloud.auto %}checked disabled{% endif %}>
+        ☁ Nach der Aufnahme eine Kopie in die Cloud</label>
+      {% if cloud.auto %}<span class="small">— geschieht ohnehin bei jeder
+        Aufnahme (Option cloud_auto)</span>{% endif %}
+    </fieldset>
+    {% endif %}
+
+    <p><button type="submit" id="a-knopf">⏺ Aufnahme starten</button></p>
   </form>
   {% else %}
   <p class="small">Noch kein Sender eingetragen.
      <a href="{{ base }}stations">Jetzt einen Sender anlegen.</a></p>
   {% endif %}
+</div>
 
-  <h3>Laufende Aufnahmen</h3>
+<div class="card">
+  <h2>Laufende Aufnahmen</h2>
   <div id="laufende">
     {% if active %}
       {% for rec in active %}
@@ -63,94 +139,6 @@
 </div>
 
 <div class="card">
-  <h2>Zeitplan hinzufügen</h2>
-  {% if stations %}
-  <form method="post" action="{{ base }}schedule/add">
-    <div class="grid">
-      <div>
-        <label for="s-name">Name</label>
-        <input id="s-name" name="name" placeholder="z. B. Freitag Nacht" required>
-      </div>
-      <div>
-        <label for="s-station">Sender</label>
-        <select id="s-station" name="station">
-          {% for st in stations %}<option value="{{ st.key }}">{{ st.name }}</option>{% endfor %}
-        </select>
-      </div>
-      <div>
-        <label for="s-time">Startzeit</label>
-        <input id="s-time" type="time" name="start_time" required>
-      </div>
-    </div>
-
-    <p class="row" style="margin:14px 0 6px">
-      <label class="row" style="margin:0">
-        <input type="radio" name="modus" value="dauer" checked style="width:auto">
-        <span style="color:var(--text)">Dauer angeben</span>
-      </label>
-      <label class="row" style="margin:0">
-        <input type="radio" name="modus" value="endzeit" style="width:auto">
-        <span style="color:var(--text)">Endzeit angeben</span>
-      </label>
-    </p>
-
-    <div class="grid" data-block="dauer">
-      <div>
-        <label for="s-hours">Stunden</label>
-        <input id="s-hours" type="number" min="0" max="24" name="hours" value="{{ default_hours }}">
-      </div>
-      <div>
-        <label for="s-minutes">Minuten</label>
-        <input id="s-minutes" type="number" min="0" max="59" name="minutes" value="{{ default_minutes }}">
-      </div>
-    </div>
-
-    <div class="grid" data-block="endzeit" hidden>
-      <div>
-        <label for="s-end">Endzeit</label>
-        <input id="s-end" type="time" name="end_time">
-        <span class="small">Liegt sie vor der Startzeit, wird bis zum
-          nächsten Tag aufgenommen.</span>
-      </div>
-    </div>
-
-    <div class="grid" style="margin-top:12px">
-      <div>
-        <label for="s-lead-in">Vorlauf in Minuten</label>
-        <input id="s-lead-in" type="number" min="0" max="60" name="lead_in" value="0">
-      </div>
-      <div>
-        <label for="s-lead-out">Nachlauf in Minuten</label>
-        <input id="s-lead-out" type="number" min="0" max="60" name="lead_out" value="0">
-      </div>
-    </div>
-    <p class="small" style="margin-top:4px">
-      Vor- und Nachlauf fangen ab, dass eine Sendung etwas früher beginnt oder
-      später endet als angekündigt.
-    </p>
-
-    <p class="weekdays">
-      {% for key, label in weekdays %}
-      <label><input type="checkbox" name="weekday" value="{{ key }}">{{ label }}</label>
-      {% endfor %}
-    </p>
-    {% if cloud.eingeschaltet %}
-    <p class="weekdays">
-      <label><input type="checkbox" name="cloud_auto" value="1"
-        {% if cloud.auto %}checked disabled{% endif %}>
-        ☁ Nach der Aufnahme eine Kopie in die Cloud</label>
-      {% if cloud.auto %}<span class="small">— geschieht ohnehin bei jeder
-        Aufnahme (Option cloud_auto)</span>{% endif %}
-    </p>
-    {% endif %}
-    <button type="submit">➕ Zeitplan speichern</button>
-  </form>
-  {% else %}
-  <p class="small">Dafür wird zuerst ein Sender gebraucht.</p>
-  {% endif %}
-</div>
-
-<div class="card">
   <h2>Gespeicherte Zeitpläne</h2>
   {% if jobs %}
   <table>
@@ -167,16 +155,19 @@
       </td>
       <td>
         {{ job.start_time }}–{{ job.end_text }}
+        {% if job.datum %}<br><span class="small">{{ job.datum_text }}</span>{% endif %}
         {% if job.lead_text %}<br><span class="small">{{ job.lead_text }}</span>{% endif %}
       </td>
       <td class="hide-s">{{ job.weekday_text }}</td>
       <td>{{ job.duration_text }}</td>
-      <td class="hide-s small">{% if job.enabled %}{{ job.next_run }}{% else %}pausiert{% endif %}</td>
+      <td class="hide-s small">{% if job.vorbei %}{{ 'verpasst' if job.enabled else 'vorbei' }}{% elif job.enabled %}{{ job.next_run }}{% else %}{{ 'aus' if job.datum else 'pausiert' }}{% endif %}</td>
       <td>
         <div class="row">
+          {% if not job.vorbei %}
           <form method="post" action="{{ base }}schedule/toggle/{{ job.id }}">
             <button class="ghost klein">{% if job.enabled %}⏸{% else %}▶{% endif %}</button>
           </form>
+          {% endif %}
           {% if cloud.eingeschaltet and not cloud.auto %}
           <form method="post" action="{{ base }}schedule/cloud/{{ job.id }}">
             <button class="ghost klein"
@@ -252,24 +243,41 @@
 
 {% block skript %}
 <script>
-// Umschalter zwischen Dauer und Endzeit im Zeitplan-Formular.
+// Ein Formular fuer sofort, einmalig und woechentlich: Der Haken tauscht das
+// Datum gegen die Wochentage, die Startzeit entscheidet ueber sofort.
 (function () {
-  var schalter = document.querySelectorAll('input[name="modus"]');
-  var bloecke = {
-    dauer: document.querySelector('[data-block="dauer"]'),
-    endzeit: document.querySelector('[data-block="endzeit"]')
-  };
-  if (!bloecke.dauer || !bloecke.endzeit) return;
+  var formular = document.getElementById('aufnahme-form');
+  if (!formular) return;
+  function feld(id) { return document.getElementById(id); }
+
+  function zeige(block, an) {
+    Array.prototype.forEach.call(
+      formular.querySelectorAll('[data-block="' + block + '"]'),
+      function (el) { el.hidden = !an; el.disabled = !an; });
+  }
 
   function anwenden() {
-    var gewaehlt = document.querySelector('input[name="modus"]:checked').value;
-    Object.keys(bloecke).forEach(function (name) {
-      bloecke[name].hidden = (name !== gewaehlt);
-    });
+    var plan = feld('a-wiederholen').checked;
+    var geplant = plan || feld('a-time').value !== '';
+    var endzeit =
+      formular.querySelector('input[name="modus"]:checked').value === 'endzeit';
+    zeige('wiederholen', plan);
+    zeige('einmal', !plan);
+    zeige('dauer', !endzeit);
+    zeige('endzeit', endzeit);
+    // Eine sofortige Aufnahme hat keinen Zeitplan, an dem die Einstellung
+    // haengen koennte - dort geht die Kopie ueber die Bibliothek.
+    zeige('cloud', geplant);
+    feld('a-name').required = plan;
+    feld('a-time').required = plan || feld('a-datum').value !== '' ||
+      Number(feld('a-lead-in').value) > 0;
+    feld('a-knopf').textContent = plan ? '➕ Zeitplan speichern'
+      : geplant ? '➕ Aufnahme vormerken' : '⏺ Aufnahme starten';
   }
-  Array.prototype.forEach.call(schalter, function (el) {
-    el.addEventListener('change', anwenden);
-  });
+  formular.addEventListener('input', anwenden);
+  formular.addEventListener('change', anwenden);
+  // Beim Zurueckblaettern stellt der Browser den Haken erst spaeter wieder her.
+  window.addEventListener('pageshow', anwenden);
   anwenden();
 })();
 

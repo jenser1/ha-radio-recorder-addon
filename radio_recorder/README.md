@@ -4,18 +4,17 @@
 
 # Radio Recorder
 
-Zeichnet Internetradio zeitgesteuert mit FFmpeg auf - manuell oder nach
+Zeichnet Internetradio zeitgesteuert mit FFmpeg auf – manuell oder nach
 Zeitplan, bis zu 24 Stunden am Stück.
 
-* Oberfläche über das Sidebar-Panel (Ingress), keine zusätzliche Einrichtung
-* Beliebig viele Sender, wahlweise über die Suche in radio-browser.info
-  oder von Hand eingetragen
-* Codec und Bitrate werden aus dem Stream ermittelt, die Dateiendung richtet
-  sich danach
-* Zeitpläne nach Wochentag, wahlweise über Dauer oder Endzeit, mit Vor- und
-  Nachlauf, pausierbar
-* Bibliothek mit Abspielen, Herunterladen und Löschen; vorhandene
-  Dateien im Zielordner werden von selbst aufgenommen
+* Sofort aufnehmen, einmalig zu einem Termin oder jede Woche – alles in
+  einem Formular
+* Über Dauer oder Endzeit, auf Wunsch mit Vor- und Nachlauf
+* Sender über die Suche in radio-browser.info oder von Hand eintragen
+* Codec und Bitrate werden erkannt, der Ton wird unverändert gespeichert
+* Bibliothek mit Abspielen, Herunterladen und Aufräumen – von selbst
+  gelöscht wird nie
+* Auf Wunsch eine Kopie in die Cloud: WebDAV, S3 oder über rclone
 * Angefangene Aufnahmen überstehen einen Neustart des Add-ons
 * Speicherplatz wird vor dem Start geprüft und während der Aufnahme überwacht
 

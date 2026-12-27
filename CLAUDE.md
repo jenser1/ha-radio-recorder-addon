@@ -13,7 +13,7 @@ Home-Assistant-Add-on, das Internetradio zeitgesteuert mit FFmpeg
 aufzeichnet. Oberfläche über Ingress, Flask, SQLite.
 
 * Repository: https://github.com/jenser1/ha-radio-recorder-addon
-* Aktuelle Fassung: **0.10.2**, Schema-Stand der Datenbank: **7**
+* Aktuelle Fassung: **0.11.0**, Schema-Stand der Datenbank: **8**
 
 ## Aufbau
 
@@ -50,7 +50,7 @@ legacy/                      alte Fassung, nicht mehr aktiv
 python tests/test_phase0.py && python tests/test_phase1.py && python tests/test_phase2.py && python tests/test_phase3.py
 ```
 
-434 Prüfungen (93 + 105 + 135 + 101). **Immer alle vier laufen lassen**,
+451 Prüfungen (93 + 121 + 136 + 101). **Immer alle vier laufen lassen**,
 auch bei kleinen Änderungen — der Recorder hängt an allem.
 
 ffmpeg, ffprobe und rclone werden durch `tests/fake_ffmpeg.py`,
@@ -93,6 +93,12 @@ Aus dem gleichen Grund normalisiert `zeit.ortszeit` über UTC:
 Zeitplan fragt `scheduler.laufzeit_minuten` beim Start nach der wirklichen
 Dauer; über die Dauer erfasste bleiben unberührt. Die Obergrenze im Recorder
 liegt deshalb bei 25 Stunden, die der Eingabe bei 24.
+
+**Einmalige Aufnahmen sind Zeitpläne mit `jobs.datum`.** `weekdays` ist
+dann leer, `effective_schedule` und `laufzeit_minuten` gelten für sie nicht —
+maßgeblich ist `scheduler.einmal_zeitraum`. Nach dem Start wird der Plan
+abgeschaltet, nicht gelöscht: die Cloud-Kopie liest am Ende noch
+`cloud_auto` daraus.
 
 **ffmpegs `-t` zählt Spielzeit, nicht Uhrzeit.** Server schicken beim
 Verbinden einige Sekunden am Stück. ffmpeg ist dadurch vor der Uhr fertig.
@@ -242,7 +248,7 @@ beim Aufräumen bleibt die Cloud unberührt.
 Phase 2, seit 0.10.0, in `aufraeumen.py`. **Entschieden: es löscht nichts
 von selbst.** Keine Regel nach Alter, Anzahl oder freiem Platz — wer welche
 Aufnahme behält, entscheidet der Mensch. Deshalb braucht es auch kein
-„Behalten"-Schloss und keine Schema-Änderung; Stand 7 bleibt.
+„Behalten"-Schloss und keine Schema-Änderung.
 
 Was es stattdessen gibt: Kästchen je Zeile mit einem Löschknopf für die
 ganze Auswahl, Filter (Sender, Zeitplan, Monat, Cloud, fehlende Datei),

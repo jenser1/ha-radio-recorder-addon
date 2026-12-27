@@ -357,7 +357,7 @@ app = web.create_app()
 app.config["TESTING"] = True
 client = app.test_client()
 
-for pfad, kennzeichen in (("/", "Manuelle Aufnahme"),
+for pfad, kennzeichen in (("/", "Neue Aufnahme"),
                           ("/stations", "Sender suchen"),
                           ("/recordings", "Aufnahmen")):
     antwort = client.get(pfad)
@@ -416,6 +416,120 @@ client.post("/schedule/add", data={
     "hours": "1", "minutes": "0", "weekday": ["fri"], "lead_in": "999"})
 pruefe(len(db.list_jobs()) == zeitplaene_vorher + 1,
        "Unsinniger Vorlauf wird abgelehnt")
+
+print("\n--- Ein Formular fuer sofort und Zeitplan ---")
+seite = client.get("/").get_data(as_text=True)
+pruefe(seite.count('name="station"') == 1 and 'name="wiederholen"' in seite,
+       "Es gibt nur noch ein Formular, mit Haken zum Wiederholen")
+
+gestartet = []
+echter_start = web.recorder.start
+web.recorder.start = lambda **angaben: gestartet.append(angaben)
+try:
+    formular = {"name": "Mit Haken", "station": neuer["key"],
+                "start_time": "20:00", "hours": "2", "minutes": "0",
+                "weekday": ["sat"]}
+    client.post("/start", data=dict(formular, wiederholen="1"))
+    plan = [j for j in db.list_jobs() if j["name"] == "Mit Haken"]
+    pruefe(len(plan) == 1 and plan[0]["weekdays"] == ["sat"]
+           and plan[0]["duration_minutes"] == 120,
+           "Mit Haken entsteht ein Zeitplan", f"-> {plan}")
+    pruefe(not gestartet, "Mit Haken startet nichts sofort", f"-> {gestartet}")
+
+    client.post("/start", data={"name": "Ohne Tag", "station": neuer["key"],
+                                "start_time": "20:00", "hours": "2",
+                                "wiederholen": "1"})
+    pruefe(not gestartet and len(db.list_jobs()) == zeitplaene_vorher + 2,
+           "Haken ohne Wochentag wird abgelehnt, nicht sofort gestartet")
+
+    client.post("/start", data={"name": "Ohne Haken", "station": neuer["key"],
+                                "hours": "1", "minutes": "30"})
+    pruefe(len(gestartet) == 1 and gestartet[0]["label"] == "Ohne Haken"
+           and gestartet[0]["duration_minutes"] == 90,
+           "Ohne Haken startet die Aufnahme sofort", f"-> {gestartet}")
+    pruefe(len(db.list_jobs()) == zeitplaene_vorher + 2,
+           "Ohne Haken entsteht kein Zeitplan")
+
+    # Einmalig: Startzeit ohne Haken
+    gestartet.clear()
+    spaeter = zeit.plus_minuten(zeit.jetzt(), 3 * 24 * 60)
+    einmal = {"name": "Einmal", "station": neuer["key"], "start_time": "20:00",
+              "datum": spaeter.date().isoformat(), "hours": "2", "minutes": "0",
+              "lead_in": "5", "lead_out": "10"}
+    scheduler.start()
+    client.post("/start", data=einmal)
+    plan = [j for j in db.list_jobs() if j["name"] == "Einmal"]
+    pruefe(len(plan) == 1 and plan[0]["datum"] == einmal["datum"]
+           and plan[0]["weekdays"] == [] and not gestartet,
+           "Startzeit ohne Haken wird einmalig vorgemerkt", f"-> {plan}")
+    lauf = scheduler.next_runs().get(plan[0]["id"])
+    pruefe(lauf and lauf.strftime("%Y-%m-%d %H:%M") == einmal["datum"] + " 19:55",
+           "Einmalige Aufnahme steht mit Vorlauf im Scheduler", f"-> {lauf}")
+    pruefe("einmalig" in client.get("/").get_data(as_text=True),
+           "Einmalige Aufnahme ist in der Liste gekennzeichnet")
+
+    anzahl = len(db.list_jobs())
+    client.post("/start", data=dict(einmal, datum="2020-01-01"))
+    client.post("/start", data=dict(einmal, datum="quatsch"))
+    client.post("/start", data=dict(einmal, start_time=""))
+    client.post("/start", data=dict(einmal, start_time="", datum=""))
+    pruefe(len(db.list_jobs()) == anzahl and not gestartet,
+           "Vergangenes Datum, Unsinn und Datum oder Vorlauf ohne Startzeit "
+           "werden abgelehnt", f"-> {gestartet}")
+
+    # Ohne Datum: das naechste Mal, dass die Uhr diese Zeit zeigt
+    vorhin = zeit.plus_minuten(zeit.jetzt(), -5)
+    client.post("/start", data={"name": "Naechstes Mal", "hours": "1",
+                                "station": neuer["key"],
+                                "start_time": vorhin.strftime("%H:%M")})
+    plan = [j for j in db.list_jobs() if j["name"] == "Naechstes Mal"]
+    erwartet = (vorhin.date() + timedelta(days=1)).isoformat()
+    pruefe(plan and plan[0]["datum"] == erwartet,
+           "Ohne Datum gilt die naechste passende Uhrzeit", f"-> {plan}")
+
+    # Verpasster Beginn: der Rest wird aufgenommen, danach ist Schluss
+    def einmal_plan(name, beginn, **angaben):
+        beginn = zeit.ortszeit(beginn)
+        return db.add_job(name=name, station=neuer["key"], weekdays=[],
+                          start_time=beginn.strftime("%H:%M"),
+                          datum=beginn.date().isoformat(), **angaben)
+
+    halb = einmal_plan("Halb", zeit.plus_minuten(zeit.jetzt(), -30),
+                       duration_minutes=60)
+    scheduler.schedule(db.get_job(halb))
+    for _ in range(100):
+        if gestartet:
+            break
+        time.sleep(0.05)
+    pruefe(len(gestartet) == 1 and 28 <= gestartet[0]["duration_minutes"] <= 31,
+           "Nach verpasstem Beginn wird der Rest aufgenommen", f"-> {gestartet}")
+    pruefe(db.get_job(halb)["enabled"] is False,
+           "Danach ist die einmalige Aufnahme abgehakt")
+
+    alt_plan = einmal_plan("Alt", zeit.plus_minuten(zeit.jetzt(), -180),
+                           duration_minutes=60)
+    db.set_job_enabled(alt_plan, False)
+    client.post(f"/schedule/toggle/{alt_plan}")
+    pruefe(db.get_job(alt_plan)["enabled"] is False
+           and alt_plan not in scheduler.next_runs(),
+           "Eine vergangene einmalige Aufnahme laesst sich nicht einschalten")
+
+    herbst = {"start_time": "01:30", "end_time": "03:30", "datum": "2026-10-25",
+              "duration_minutes": 120}
+    pruefe(zeit.minuten_zwischen(*scheduler.einmal_zeitraum(herbst)) == 180,
+           "Einmalige Aufnahme in der Umstellungsnacht dauert drei Stunden")
+
+    # Sofort, aber bis zu einer Uhrzeit
+    gestartet.clear()
+    bis = zeit.plus_minuten(zeit.jetzt(), 90)
+    client.post("/start", data={"station": neuer["key"], "modus": "endzeit",
+                                "end_time": bis.strftime("%H:%M"),
+                                "lead_out": "10"})
+    pruefe(len(gestartet) == 1 and 98 <= gestartet[0]["duration_minutes"] <= 101,
+           "Sofort starten geht auch bis zu einer Endzeit", f"-> {gestartet}")
+finally:
+    scheduler.shutdown()
+    web.recorder.start = echter_start
 
 
 print("\n--- Bibliothek: Dateien ausliefern und loeschen ---")

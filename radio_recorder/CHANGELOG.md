@@ -4,6 +4,21 @@ Alle nennenswerten Änderungen an diesem Add-on.
 Die Versionsnummer in `config.yaml` steuert, wann Home Assistant ein
 Update anbietet - eigene GitHub-Releases braucht es dafür nicht.
 
+## Version 0.11.0
+
+- **Ein Formular statt zwei.** „Manuelle Aufnahme“ und „Zeitplan
+  hinzufügen“ sind zusammengelegt. Mit dem Haken „Jede Woche wiederholen“
+  entsteht ein Zeitplan, ohne Startzeit beginnt die Aufnahme sofort.
+
+- **Einmalige Aufnahmen.** Startzeit ohne Haken nimmt genau einmal auf, auf
+  Wunsch an einem bestimmten Datum. War das Add-on zum Beginn aus, wird der
+  Rest aufgenommen.
+
+- Eine sofortige Aufnahme kann jetzt auch bis zu einer Endzeit laufen.
+
+- Die Datenbank wird auf Stand 8 gehoben. Bestehende Zeitpläne bleiben
+  unverändert.
+
 ## Version 0.10.2
 
 - **Helles und dunkles Design.** Oben rechts gibt es die Wahl

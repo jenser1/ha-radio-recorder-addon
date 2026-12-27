@@ -130,7 +130,7 @@ def gespielte_aufnahme(rid, job_id=None):
         work_dir=str(arbeit), label=rid, job_id=job_id)
 
 
-print("\n=== 1. Datenbank von Stand 6 auf Stand 7 heben ===")
+print("\n=== 1. Datenbank von Stand 6 auf Stand 8 heben ===")
 
 # Stand 6, so wie er bei Anwendern mit echten Zeitplaenen und Aufnahmen liegt.
 neu_db = config.DB_FILE
@@ -191,9 +191,11 @@ db.init()
 with db.connect() as conn:
     stand = conn.execute(
         "SELECT value FROM meta WHERE key='schema_version'").fetchone()["value"]
-pruefe(db.SCHEMA_VERSION == 7 and stand == "7", "Schema-Stand ist jetzt 7",
+pruefe(db.SCHEMA_VERSION == 8 and stand == "8", "Schema-Stand ist jetzt 8",
        f"-> {stand}")
 job_alt = db.get_job("job_alt")
+pruefe(job_alt is not None and job_alt["datum"] is None and job_alt["weekdays"],
+       "Bestehender Zeitplan bleibt woechentlich", f"-> {job_alt}")
 pruefe(job_alt is not None and job_alt["name"] == "Freitag Nacht"
        and job_alt["weekdays"] == ["fri"],
        "Vorhandener Zeitplan bleibt erhalten", f"-> {job_alt}")

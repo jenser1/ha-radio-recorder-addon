@@ -13,7 +13,7 @@ from contextlib import contextmanager
 
 from . import config, zeit
 
-SCHEMA_VERSION = 7
+SCHEMA_VERSION = 8
 
 _init_lock = threading.Lock()
 _initialised = False
@@ -57,7 +57,10 @@ CREATE TABLE IF NOT EXISTS jobs (
     enabled          INTEGER NOT NULL DEFAULT 1,
     created_at       TEXT    NOT NULL,
     -- Nach jeder Aufnahme dieses Plans eine Kopie in die Cloud
-    cloud_auto       INTEGER NOT NULL DEFAULT 0
+    cloud_auto       INTEGER NOT NULL DEFAULT 0,
+    -- JJJJ-MM-TT bei einer einmaligen Aufnahme, NULL = woechentlich.
+    -- weekdays ist dann leer.
+    datum            TEXT
 );
 
 CREATE TABLE IF NOT EXISTS recordings (
@@ -182,6 +185,7 @@ def _upgrade(conn, vorher):
         ("lead_in_minutes", "INTEGER NOT NULL DEFAULT 0"),
         ("lead_out_minutes", "INTEGER NOT NULL DEFAULT 0"),
         ("cloud_auto", "INTEGER NOT NULL DEFAULT 0"),
+        ("datum", "TEXT"),
     ]
     for spalte, definition in nachzuziehen:
         if spalte not in vorhanden:
@@ -365,19 +369,20 @@ def get_job(job_id):
 
 def add_job(name, station, start_time, duration_minutes, weekdays,
             enabled=True, job_id=None, end_time=None,
-            lead_in_minutes=0, lead_out_minutes=0, cloud_auto=False):
+            lead_in_minutes=0, lead_out_minutes=0, cloud_auto=False,
+            datum=None):
     job_id = job_id or "job_" + uuid.uuid4().hex[:10]
     with connect() as conn:
         conn.execute(
             """INSERT OR REPLACE INTO jobs
                (id, name, station, start_time, duration_minutes, end_time,
                 lead_in_minutes, lead_out_minutes, weekdays, enabled,
-                created_at, cloud_auto)
-               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                created_at, cloud_auto, datum)
+               VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
             (job_id, name, station, start_time, int(duration_minutes),
              end_time, int(lead_in_minutes), int(lead_out_minutes),
              ",".join(weekdays), 1 if enabled else 0,
-             zeit.text(zeit.jetzt()), 1 if cloud_auto else 0),
+             zeit.text(zeit.jetzt()), 1 if cloud_auto else 0, datum),
         )
     return job_id
 

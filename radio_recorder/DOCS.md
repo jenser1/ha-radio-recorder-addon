@@ -80,6 +80,20 @@ deshalb nach dem erkannten Codec:
 Ein Sender lässt sich nicht löschen, solange ein Zeitplan ihn verwendet.
 Bereits erstellte Aufnahmen bleiben davon unberührt.
 
+## Neue Aufnahme
+
+Ein Formular für alles. Was daraus wird, hängt an zwei Angaben:
+
+| Startzeit | Haken „Jede Woche wiederholen“ | Ergebnis |
+|---|---|---|
+| leer | nein | startet sofort |
+| gesetzt | nein | einmalige Aufnahme, am angegebenen **Datum** oder ohne Datum beim nächsten Mal um diese Uhrzeit |
+| gesetzt | ja | Zeitplan, jede Woche an den gewählten Tagen |
+
+Einmalige Aufnahmen stehen mit in der Liste der Zeitpläne und bleiben dort
+als „vorbei“ stehen, bis Sie sie löschen. War das Add-on zum Beginn
+ausgeschaltet, wird nach dem Start der Rest aufgenommen.
+
 ## Zeitpläne
 
 Die Dauer lässt sich auf zwei Arten angeben:

@@ -5,10 +5,11 @@ Zeitzone des Containers (UTC) und alle Zeitplaene waeren gegenueber der
 Home-Assistant-Anzeige verschoben.
 """
 
-from datetime import date, datetime, timedelta
+from datetime import date, datetime, time, timedelta
 
 from apscheduler.schedulers.background import BackgroundScheduler
 from apscheduler.triggers.cron import CronTrigger
+from apscheduler.triggers.date import DateTrigger
 
 from . import db, zeit
 from .recorder import recorder
@@ -128,6 +129,25 @@ def laufzeit_minuten(job, start):
                                         zeit.plus_minuten(ende, nachlauf)))
 
 
+def einmal_zeitraum(job):
+    """Beginn und Ende einer einmaligen Aufnahme, samt Vor- und Nachlauf."""
+    stunde, minute = parse_start_time(job["start_time"])
+    start = zeit.ortszeit(datetime.combine(date.fromisoformat(job["datum"]),
+                                           time(stunde, minute)))
+    ende_text = (job.get("end_time") or "").strip()
+    if ende_text:
+        ende = zeit.wandzeitpunkt(start, *parse_start_time(ende_text))
+    else:
+        ende = zeit.plus_minuten(start, int(job["duration_minutes"]))
+    return (zeit.plus_minuten(start, -int(job.get("lead_in_minutes") or 0)),
+            zeit.plus_minuten(ende, int(job.get("lead_out_minutes") or 0)))
+
+
+def vorbei(job):
+    """Ob eine einmalige Aufnahme nicht mehr stattfinden kann."""
+    return bool(job.get("datum")) and zeit.sekunden_bis(einmal_zeitraum(job)[1]) <= 0
+
+
 def start():
     """Startet den Scheduler und traegt alle aktiven Zeitplaene ein."""
     global _scheduler
@@ -184,12 +204,24 @@ def schedule(job):
     """Traegt einen einzelnen Zeitplan ein bzw. aktualisiert ihn."""
     if _scheduler is None:
         return
-    hour, minute, weekdays, _dauer = effective_schedule(job)
+    if job.get("datum"):
+        if vorbei(job):
+            raise ValueError("Der Termin dieser einmaligen Aufnahme ist vorbei.")
+        beginn, _ende = einmal_zeitraum(job)
+        # Hat der Zeitraum schon begonnen - weil das Add-on gerade aus war
+        # oder der Vorlauf in die Vergangenheit reicht -, wird der Rest
+        # aufgenommen. Einen zweiten Termin gibt es ja nicht.
+        if zeit.sekunden_bis(beginn) < 0:
+            beginn = zeit.jetzt()
+        trigger = DateTrigger(run_date=beginn)
+    else:
+        hour, minute, weekdays, _dauer = effective_schedule(job)
+        trigger = CronTrigger(day_of_week=",".join(weekdays),
+                              hour=hour, minute=minute)
     _scheduler.add_job(
         func=_fire,
         args=[job["id"]],
-        trigger=CronTrigger(day_of_week=",".join(weekdays),
-                            hour=hour, minute=minute),
+        trigger=trigger,
         id=job["id"],
         name=job["name"],
         replace_existing=True,
@@ -235,7 +267,16 @@ def _fire(job_id):
             return
 
     try:
-        dauer = laufzeit_minuten(job, zeit.jetzt())
+        if job.get("datum"):
+            # Vor dem Start abhaken: nach einem Neustart setzt der Recorder
+            # die Aufnahme selbst fort, der Plan darf sie nicht noch einmal
+            # beginnen. Geloescht wird er nicht - die Cloud-Kopie liest am
+            # Ende noch seine Einstellung.
+            db.set_job_enabled(job_id, False)
+            dauer = max(1, zeit.minuten_zwischen(zeit.jetzt(),
+                                                 einmal_zeitraum(job)[1]))
+        else:
+            dauer = laufzeit_minuten(job, zeit.jetzt())
         recorder.start(
             station_key=job["station"],
             duration_minutes=dauer,

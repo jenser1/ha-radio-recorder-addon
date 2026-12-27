@@ -9,120 +9,94 @@ Zeichnet Internetradio zeitgesteuert mit FFmpeg auf – manuell oder nach
 Zeitplan, bis zu 24 Stunden am Stück.
 </p>
 
-![Version](https://img.shields.io/badge/Version-0.10.2-blue)
+![Version](https://img.shields.io/badge/Version-0.11.0-blue)
 [![Downloads amd64](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjenser1%2Fha-radio-recorder-addon%2Fbadges%2Famd64-radio_recorder.json&query=%24.downloads&label=Downloads%20amd64&logo=github)](https://github.com/jenser1/ha-radio-recorder-addon/pkgs/container/amd64-radio_recorder)
 [![Downloads aarch64](https://img.shields.io/badge/dynamic/json?url=https%3A%2F%2Fraw.githubusercontent.com%2Fjenser1%2Fha-radio-recorder-addon%2Fbadges%2Faarch64-radio_recorder.json&query=%24.downloads&label=Downloads%20aarch64&logo=github)](https://github.com/jenser1/ha-radio-recorder-addon/pkgs/container/aarch64-radio_recorder)
 ![Lizenz](https://img.shields.io/badge/Lizenz-MIT-green)
 [![Erstellt mit Claude Code](https://img.shields.io/badge/Erstellt%20mit-Claude%20Code-d97757)](https://claude.com/claude-code)
 
-## Kurzclip
-
 <p align="center">
-  <video src="https://github.com/user-attachments/assets/4794457b-34a5-4c49-9a1c-2e7c42039575" width="640" controls>
-    <a href="https://github.com/user-attachments/assets/4794457b-34a5-4c49-9a1c-2e7c42039575">Kurzclip ansehen (MP4, 5,4 MB)</a>
-  </video>
+  <video src="https://github.com/user-attachments/assets/4794457b-34a5-4c49-9a1c-2e7c42039575" width="640" controls></video>
 </p>
 
-Spielt der Player nicht, liegt der Clip auch im Repository:
-[docs/kurzclip.mp4](docs/kurzclip.mp4) (5,4 MB).
+<p align="center">
+  Spielt der Clip nicht? <a href="docs/kurzclip.mp4">Als Datei ansehen (MP4, 5,4 MB)</a>
+</p>
+
+## Was es kann
+
+**Aufnehmen**
+
+* Sofort, einmalig zu einem Termin oder jede Woche – alles in einem Formular
+* Über Dauer oder Endzeit, auf Wunsch mit Vor- und Nachlauf
+* Angefangene Aufnahmen überstehen einen Neustart des Add-ons
+* Der Speicherplatz wird vor dem Start geprüft und währenddessen überwacht
+
+**Sender**
+
+* Beliebig viele, über die Suche in
+  [radio-browser.info](https://www.radio-browser.info) oder von Hand
+* Codec und Bitrate werden erkannt, der Ton wird unverändert gespeichert
+* Gemeldete Musiktitel werden mitgeschrieben, sofern der Sender sie liefert
+
+**Bibliothek**
+
+* Abspielen, herunterladen, löschen; vorhandene Dateien werden gefunden
+* Aufräumen mit Filtern und Mehrfachauswahl – von selbst gelöscht wird nie
+* Auf Wunsch eine Kopie in die Cloud: WebDAV, S3 oder über
+  [rclone](https://rclone.org) etwa Google Drive, Dropbox und OneDrive
 
 ## Installation
 
-1. In Home Assistant: **Einstellungen → Add-ons → Add-on-Store**
-2. Oben rechts das **⋮-Menü → Repositories**
-3. Diese Adresse eintragen:
+Voraussetzung ist ein Home Assistant mit Add-on-Store, auf amd64 oder aarch64
+(zum Beispiel Raspberry Pi mit 64 Bit).
+
+1. **Einstellungen → Add-ons → Add-on-Store** öffnen
+2. Oben rechts **⋮ → Repositories** wählen und diese Adresse eintragen:
 
    ```
    https://github.com/jenser1/ha-radio-recorder-addon
    ```
 
-4. Den Store neu laden. **Radio Recorder** erscheint als neues Add-on und
-   lässt sich installieren.
+3. Den Store neu laden, **Radio Recorder** installieren und starten
 
-Updates kommen danach wie bei jedem anderen Add-on über den Store.
+Updates kommen danach über Home Assistant wie bei jedem anderen Add-on.
 
-## Was es kann
+## Erste Schritte
 
-* Oberfläche über das Sidebar-Panel (Ingress), keine zusätzliche Einrichtung
-* Beliebig viele Sender, über die Suche in radio-browser.info oder von Hand
-* Codec und Bitrate werden aus dem Stream ermittelt, die Dateiendung richtet
-  sich danach
-* Zeitpläne nach Wochentag, wahlweise über Dauer oder Endzeit, mit Vor- und
-  Nachlauf, pausierbar
-* Bibliothek mit Abspielen, Herunterladen und Löschen; vorhandene
-  Dateien im Zielordner werden von selbst aufgenommen
-* Aufräumen von Hand: mehrere Aufnahmen ankreuzen und in einem Schwung
-  löschen, mit Filtern, Gruppen und Summen — automatisch gelöscht wird nie
-* Angefangene Aufnahmen überstehen einen Neustart des Add-ons
-* Speicherplatz wird vor dem Start geprüft und während der Aufnahme überwacht
-* Auf Wunsch eine Kopie in die Cloud – WebDAV, S3 oder alles, was
-  [rclone](https://rclone.org) kann, etwa Google Drive, Dropbox, OneDrive
+1. In den Optionen den Zielordner `output_dir` prüfen. Vorgabe ist
+   `/media/radio`, auch ein eingebundenes Netzlaufwerk unter `/media` geht.
+2. **Radio Recorder** öffnen und unter **Sender** einen Sender suchen.
+3. Unter **Neue Aufnahme** den Sender wählen. Ohne Startzeit geht es sofort
+   los, mit Startzeit einmalig, mit dem Haken **Jede Woche wiederholen**
+   regelmäßig.
 
-Ausführliche Beschreibung: [radio_recorder/DOCS.md](radio_recorder/DOCS.md) ·
-Änderungen: [CHANGELOG.md](radio_recorder/CHANGELOG.md)
+Alle Optionen und Einzelheiten: **[Dokumentation](radio_recorder/DOCS.md)** ·
+Was sich geändert hat: **[Änderungsverlauf](radio_recorder/CHANGELOG.md)**
 
-Updates laufen über die Versionsnummer in `config.yaml`: steht dort eine
-höhere als die installierte, bietet Home Assistant das Update an. Eigene
-GitHub-Releases sind dafür nicht nötig.
+## Was noch kommt
 
-## Stand der Entwicklung
+* Aufnahmen in einzelne Lieder schneiden, mit Titel und Bild. Das Erkennen
+  der Titel und das Aussortieren von Werbung sind schon fertig.
+* Anbindung an Home Assistant über MQTT: Sensoren, Schalter,
+  Benachrichtigungen
+* Podcasts, Statistik, Programmführer
 
-Das Add-on wächst in Phasen. Was fertig ist, läuft im Alltag; was offen
-ist, steht hier, damit klar ist, worauf man sich verlassen kann.
+## Für Entwickler
 
-| Phase | Inhalt | Stand |
-|---|---|---|
-| **0** | Fundament: Zeitzone, SQLite, neustartsichere Aufnahmen, sichtbare Fehler, Speicherplatzprüfung | ✅ seit 0.3.0 |
-| **1** | Sender verwalten und suchen, Codec-Erkennung, Zeitpläne mit Endzeit und Vor-/Nachlauf, Bibliothek | ✅ seit 0.4.0 |
-| **2** | Speicherziele: NAS, Aufräumen, Cloud-Upload | ✅ NAS über HA-Netzwerkspeicher nutzbar, Cloud-Kopie seit 0.9.0, Aufräumen seit 0.10.0 |
-| **3** | Aufnahmen in Einzeltitel zerlegen | ◐ siehe unten |
-| **4** | Home-Assistant-Anbindung über MQTT: Sensoren, Schalter, Benachrichtigungen | ○ offen |
-| **5** | Podcast-Abos, Statistik, Programmführer | ○ offen |
-
-### Phase 3 im Einzelnen
-
-Das Zerlegen entsteht in Stufen, weil jede auf Daten aus der vorherigen
-angewiesen ist:
-
-| Stufe | Inhalt | Stand |
-|---|---|---|
-| **1** | Prüfen, ob ein Sender überhaupt Titel meldet | ✅ seit 0.6.0 |
-| **2** | Titel während der Aufnahme mitschreiben und anzeigen | ✅ seit 0.7.0 |
-| **3** | Senderkennung, Werbung und Jingles aussortieren | ✅ seit 0.8.0 |
-| **4** | Schneiden, beschriften, Titelbild | ○ offen |
-
-## Aufbau des Repositories
-
-```
-├── repository.yaml          Kennzeichnet das Repo als Add-on-Repository
-├── radio_recorder/          Das Add-on selbst
-│   ├── config.yaml          Optionen und Berechtigungen
-│   ├── Dockerfile           Abbild auf Alpine-Basis mit ffmpeg und rclone
-│   ├── run.sh               Startskript (bashio)
-│   ├── app.py               Einstiegspunkt
-│   ├── DOCS.md              Dokumentation im Add-on-Store
-│   ├── CHANGELOG.md         Änderungsverlauf, von HA beim Update gezeigt
-│   ├── icon.png             Symbol in der Add-on-Liste (256×256)
-│   ├── logo.png             Logo auf der Add-on-Seite
-│   └── radio_recorder/      Python-Paket
-├── docs/                    Kurzclip für die README
-├── tests/                   Rauchtests
-└── legacy/                  Dateien einer früheren Fassung, nicht mehr aktiv
-```
-
-## Entwicklung
+| Ordner | Inhalt |
+|---|---|
+| `radio_recorder/` | Das Add-on, darin das gleichnamige Python-Paket |
+| `tests/` | Rauchtests, laufen ohne ffmpeg, rclone und Internet |
+| `docs/` | Kurzclip für diese Seite |
+| `legacy/` | Frühere Fassung, nicht mehr aktiv |
 
 ```bash
 python tests/test_phase0.py && python tests/test_phase1.py && python tests/test_phase2.py && python tests/test_phase3.py
 ```
 
-Die Rauchtests brauchen weder ffmpeg noch rclone noch Internet: alle drei
-werden durch Platzhalter in `tests/` ersetzt, die Sendersuche wird abgefangen,
-die „Cloud" ist ein Ordner.
-
-**Wichtig:** Alle Dateien müssen Unix-Zeilenenden behalten. Mit CRLF wird aus
-der ersten Zeile von `run.sh` ein `bashio\r`, und das Add-on startet nicht
-mehr. Der Rauchtest prüft das mit, `.gitattributes` erzwingt es.
+Alle Dateien müssen Unix-Zeilenenden (LF) behalten, sonst startet das Add-on
+nicht. `.gitattributes` erzwingt das, die Rauchtests prüfen es.
 
 ## Unterstützen
 
@@ -131,19 +105,9 @@ zurückgeben möchtest:
 
 [![Spenden über PayPal](https://img.shields.io/badge/Spenden-PayPal-00457C?logo=paypal&logoColor=white)](https://paypal.me/jenser1)
 
-→ [paypal.me/jenser1](https://paypal.me/jenser1)
-
-## Entstehung
-
-Entwickelt mit [Claude Code](https://claude.com/claude-code). Die
-Commit-Historie zeigt den Weg von der ersten Fassung bis hierher, samt der
-Fehler, die unterwegs gefunden wurden.
-
-## Lizenz
-
-[MIT](LICENSE)
-
-## Rechtlicher Hinweis
+## Rechtliches
 
 Mitschnitte fürs eigene Archiv sind in Deutschland als Privatkopie gedeckt
 (§ 53 UrhG). Weitergabe oder Veröffentlichung der Aufnahmen ist es nicht.
+
+Lizenz: [MIT](LICENSE) · Entwickelt mit [Claude Code](https://claude.com/claude-code)
